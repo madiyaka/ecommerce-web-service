@@ -40,7 +40,10 @@ check "Reject missing name"                  400 POST   /api/customers '{"email"
 check "Reject invalid email"                 400 POST   /api/customers '{"name":"Bad","email":"not-an-email"}'
 check "Update customer 4"                    200 PUT    /api/customers/4 '{"name":"Test User Updated","email":"test@mail.kz","address":"Astana"}'
 check "Unknown customer"                     404 GET    /api/customers/999
-check "Invalid id"                           400 GET    /api/customers/abc
+check "Invalid id is treated as not found"   404 GET    /api/customers/abc
+check "Search customers by name"             200 GET    "/api/customers?name=aida"
+check "PATCH: change only the phone"         200 PATCH  /api/customers/4 '{"phone":"+7 777 123 4567"}'
+check "PATCH with no fields"                 400 PATCH  /api/customers/4 '{}'
 check "Orders of customer 1"                 200 GET    /api/customers/1/orders
 check "Delete customer 4"                    204 DELETE /api/customers/4
 check "Refuse deleting customer with orders" 409 DELETE /api/customers/1
@@ -50,18 +53,19 @@ check "List employees"                       200 GET    /api/employees
 check "Filter employees by role"             200 GET    "/api/employees?role=sales"
 check "Create employee"                      201 POST   /api/employees '{"name":"Aliya Kim","email":"aliya@shop.kz","role":"support","salary":320000}'
 check "Reject unknown role"                  400 POST   /api/employees '{"name":"X","email":"x@shop.kz","role":"boss","salary":1}'
-check "Change role of employee 4"            200 PATCH  /api/employees/4/role '{"role":"sales"}'
+check "PATCH: change role of employee 4"     200 PATCH  /api/employees/4 '{"role":"sales"}'
 check "Update employee 4"                    200 PUT    /api/employees/4 '{"name":"Aliya Kim","email":"aliya@shop.kz","role":"manager","salary":400000}'
 check "Delete employee 4"                    204 DELETE /api/employees/4
 
 echo "== Products =="
 check "List products"                        200 GET    /api/products
 check "Filter products by category"          200 GET    "/api/products?category=book"
+check "Search products by name"              200 GET    "/api/products?name=shirt"
 check "Create product"                       201 POST   /api/products '{"name":"Jeans","category":"clothing","price":22000,"stockQuantity":8,"description":"Size 32"}'
 check "Reject negative price"                400 POST   /api/products '{"name":"Bad","category":"book","price":-5,"stockQuantity":1}'
 check "Update product 7"                     200 PUT    /api/products/7 '{"name":"Jeans","category":"clothing","price":21000,"stockQuantity":8}'
-check "Add 5 to stock of product 7"          200 PATCH  /api/products/7/stock '{"change":5}'
-check "Refuse stock below zero"              409 PATCH  /api/products/7/stock '{"change":-100}'
+check "PATCH: update inventory of product 7" 200 PATCH  /api/products/7 '{"stockQuantity":13}'
+check "PATCH: refuse negative stock"         400 PATCH  /api/products/7 '{"stockQuantity":-1}'
 check "Delete product 7"                     204 DELETE /api/products/7
 check "Refuse deleting product in an order"  409 DELETE /api/products/1
 
@@ -74,10 +78,12 @@ check "List orders"                          200 GET    /api/orders
 check "Refuse order above stock"             409 POST   /api/orders '{"customerId":1,"items":[{"productId":4,"quantity":50}]}'
 check "Refuse order for unknown customer"    404 POST   /api/orders '{"customerId":999,"items":[{"productId":1,"quantity":1}]}'
 check "Refuse order without items"           400 POST   /api/orders '{"customerId":1,"items":[]}'
-check "Set status to shipped"                200 PATCH  /api/orders/2/status '{"status":"shipped"}'
-check "Cancel order (stock returned)"        200 POST   /api/orders/2/cancel
+check "Refuse unknown status"                400 PATCH  /api/orders/2 '{"status":"lost"}'
+check "PATCH: set status to shipped"         200 PATCH  /api/orders/2 '{"status":"shipped"}'
+check "PATCH: cancel order (stock returned)" 200 PATCH  /api/orders/2 '{"status":"cancelled"}'
 check "Stock of Hoodie back to 15"           200 GET    /api/products/5
-check "Refuse cancelling twice"              409 POST   /api/orders/2/cancel
+check "Refuse changing a cancelled order"    409 PATCH  /api/orders/2 '{"status":"pending"}'
+check "Refuse cancelling a delivered order"  409 PATCH  /api/orders/1 '{"status":"cancelled"}'
 check "Unknown route"                        404 GET    /api/unknown
 check "Malformed JSON"                       400 POST   /api/customers '{"name":'
 

@@ -1,10 +1,13 @@
-### REST API requests for the IntelliJ HTTP Client / VS Code "REST Client" extension.
-### Click the green arrow next to a request to send it. Server must be running (npm start).
+### REST API requests for the IntelliJ HTTP Client (same format as Module 6).
+### Click the green arrow next to a request to send it. The server must be running (npm start).
 
 @base = http://localhost:3000/api
 
 ### ---------- Customers ----------
 GET {{base}}/customers
+
+### Search customers by name
+GET {{base}}/customers?name=aida
 
 ###
 GET {{base}}/customers/1
@@ -15,11 +18,17 @@ Content-Type: application/json
 
 { "name": "Test User", "email": "test@mail.kz", "phone": "+7 700 000 0000", "address": "Almaty" }
 
-###
+### PUT replaces all fields
 PUT {{base}}/customers/4
 Content-Type: application/json
 
 { "name": "Test User Updated", "email": "test@mail.kz", "address": "Astana" }
+
+### PATCH changes only the fields that are sent
+PATCH {{base}}/customers/4
+Content-Type: application/json
+
+{ "phone": "+7 777 123 4567" }
 
 ###
 GET {{base}}/customers/1/orders
@@ -36,8 +45,8 @@ Content-Type: application/json
 
 { "name": "Aliya Kim", "email": "aliya@shop.kz", "role": "support", "salary": 320000 }
 
-###
-PATCH {{base}}/employees/4/role
+### Change only the role
+PATCH {{base}}/employees/4
 Content-Type: application/json
 
 { "role": "sales" }
@@ -49,16 +58,19 @@ DELETE {{base}}/employees/4
 GET {{base}}/products?category=book
 
 ###
+GET {{base}}/products?name=shirt
+
+###
 POST {{base}}/products
 Content-Type: application/json
 
 { "name": "Jeans", "category": "clothing", "price": 22000, "stockQuantity": 8, "description": "Size 32" }
 
-###
-PATCH {{base}}/products/7/stock
+### Update the inventory (PATCH of one field)
+PATCH {{base}}/products/7
 Content-Type: application/json
 
-{ "change": 5 }
+{ "stockQuantity": 13 }
 
 ###
 DELETE {{base}}/products/7
@@ -79,10 +91,13 @@ GET {{base}}/orders/2
 GET {{base}}/orders/2/total
 
 ###
-PATCH {{base}}/orders/2/status
+PATCH {{base}}/orders/2
 Content-Type: application/json
 
 { "status": "shipped" }
 
-###
-POST {{base}}/orders/2/cancel
+### Cancelling returns the items to stock
+PATCH {{base}}/orders/2
+Content-Type: application/json
+
+{ "status": "cancelled" }

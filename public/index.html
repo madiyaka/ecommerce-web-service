@@ -19,6 +19,9 @@
 </header>
 
 <main>
+  <!-- Error messages from the API are shown here (hidden when empty) -->
+  <p class="error" id="error-msg" aria-live="polite"></p>
+
   <!-- CUSTOMERS -->
   <section id="customers" class="tab active">
     <div class="panel">
@@ -36,7 +39,7 @@
       </form>
     </div>
     <div class="panel wide">
-      <h2>Customers <button class="small secondary" id="customers-refresh">Refresh</button></h2>
+      <h2>Customers <input type="search" id="customer-search" class="small" placeholder="Search by name"></h2>
       <table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th></th></tr></thead>
         <tbody id="customers-body"></tbody></table>
     </div>
@@ -90,6 +93,7 @@
     </div>
     <div class="panel wide">
       <h2>Products
+        <input type="search" id="product-search" class="small" placeholder="Search by name">
         <select id="product-filter" class="small">
           <option value="">all categories</option>
           <option value="book">book</option>
@@ -97,7 +101,7 @@
           <option value="clothing">clothing</option>
         </select>
       </h2>
-      <table><thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Inventory</th><th></th></tr></thead>
+      <table><thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Stock (inventory)</th><th></th></tr></thead>
         <tbody id="products-body"></tbody></table>
     </div>
   </section>
@@ -133,6 +137,7 @@
           <span class="total">Total: <b id="order-total">0.00</b> KZT</span>
           <button type="submit">Place order</button>
         </div>
+        <p class="status-ok" id="order-result" aria-live="polite"></p>
       </form>
     </div>
   </section>

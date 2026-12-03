@@ -31,6 +31,9 @@ td input { width: 80px; padding: 4px; }
 td select { padding: 4px; }
 .total { margin-left: auto; font-size: 15px; }
 .muted { color: #6b7280; }
+.error { display: none; margin: 0; padding: 10px 14px; border-radius: 6px; background: #fee2e2; color: #991b1b; font-weight: 600; }
+.error.visible { display: block; }
+input.small { padding: 4px 8px; font-size: 12px; width: 180px; display: inline-block; margin: 0; border: 1px solid #d1d5db; border-radius: 5px; }
 .badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e5e7eb; }
 .badge.pending { background: #fef3c7; } .badge.shipped { background: #dbeafe; }
 .badge.delivered { background: #dcfce7; } .badge.cancelled { background: #fee2e2; }

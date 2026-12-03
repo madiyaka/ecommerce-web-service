@@ -1,66 +1,41 @@
-// Small helpers for checking request input.
-// Each helper either returns a clean value or throws an HttpError with status 400.
+// ───────────────────────────────────────────────────────────────
+// Validation helpers (same approach as Module 6: small functions that return true/false)
+// ───────────────────────────────────────────────────────────────
+const isText = (v) => typeof v === 'string' && v.trim() !== '';
+const isOptionalText = (v) => v === undefined || v === null || typeof v === 'string';
+const isEmail = (v) => typeof v === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const isValidPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const isValidQuantity = (v) => Number.isInteger(v) && v >= 0;
+const isOneOf = (v, allowed) => allowed.includes(v);
 
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
+// Converts the :id URL parameter into a number, or null if it is not a valid integer id.
+// Without this check, a request like /api/products/abc would reach PostgreSQL, which rejects it
+// with a type error, and the client would receive a misleading 500 response.
+const parseId = (value) => (/^\d+$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null);
 
-function parseId(value, name = 'id') {
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new HttpError(400, `${name} must be a positive integer`);
-  }
-  return id;
-}
+// Text values are stored trimmed; empty optional values are stored as NULL.
+const cleanText = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
-function requireText(body, field, { optional = false, maxLength = 255 } = {}) {
-  const value = body[field];
-  if (value === undefined || value === null || value === '') {
-    if (optional) return null;
-    throw new HttpError(400, `${field} is required`);
+// Logs the real error on the server and sends a suitable status code to the client.
+// PostgreSQL reports which rule was broken with an error code, so a duplicate email or
+// deleting a customer that still has orders becomes 409 Conflict instead of 500.
+const sendDbError = (res, err) => {
+  switch (err.code) {
+    case '23505': // unique_violation
+      return res.status(409).json({ error: 'A record with this value already exists' });
+    case '23001': // restrict_violation (ON DELETE RESTRICT)
+    case '23503': // foreign_key_violation
+      return res.status(409).json({ error: 'Record is used by other records' });
+    case '23514': // check_violation
+    case '22001': // value too long for the column
+      return res.status(400).json({ error: 'Value is not allowed by the database rules' });
+    default:
+      console.error(err);
+      return res.status(500).json({ error: 'Database error' });
   }
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new HttpError(400, `${field} must be a non-empty string`);
-  }
-  if (value.length > maxLength) {
-    throw new HttpError(400, `${field} must be at most ${maxLength} characters`);
-  }
-  return value.trim();
-}
+};
 
-function requireEmail(body, field = 'email') {
-  const email = requireText(body, field, { maxLength: 150 });
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new HttpError(400, `${field} must be a valid email address`);
-  }
-  return email.toLowerCase();
-}
-
-function requireNumber(body, field, { min = 0, integer = false, optional = false } = {}) {
-  const value = body[field];
-  if (value === undefined || value === null || value === '') {
-    if (optional) return null;
-    throw new HttpError(400, `${field} is required`);
-  }
-  const number = Number(value);
-  if (!Number.isFinite(number) || (integer && !Number.isInteger(number))) {
-    throw new HttpError(400, `${field} must be ${integer ? 'an integer' : 'a number'}`);
-  }
-  if (number < min) {
-    throw new HttpError(400, `${field} must be at least ${min}`);
-  }
-  return number;
-}
-
-function requireOneOf(body, field, allowed) {
-  const value = body[field];
-  if (!allowed.includes(value)) {
-    throw new HttpError(400, `${field} must be one of: ${allowed.join(', ')}`);
-  }
-  return value;
-}
-
-module.exports = { HttpError, parseId, requireText, requireEmail, requireNumber, requireOneOf };
+module.exports = {
+  isText, isOptionalText, isEmail, isValidPrice, isValidQuantity, isOneOf,
+  parseId, cleanText, sendDbError,
+};

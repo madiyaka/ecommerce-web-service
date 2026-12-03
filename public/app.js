@@ -1,183 +1,225 @@
-// Simple frontend for testing the REST API. Every call goes through api(),
-// which also shows the request and the JSON response in the "Last API call" panel.
+// Frontend for testing the REST API (plain HTML, CSS and JavaScript, as in Module 6).
+// All requests use fetch(). Buttons in the tables are handled with event delegation:
+// ONE listener on each table body finds the clicked button with closest() and reads its data-id.
 
 const $ = (selector) => document.querySelector(selector);
 const money = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// User data is escaped before it is put into innerHTML, so a name like "<script>" is shown as text.
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
+// Shows a message at the top of the page and hides it after 5 seconds.
+const errorMsg = $('#error-msg');
+let hideTimer;
+const showError = (msg) => {
+  errorMsg.textContent = msg;
+  errorMsg.classList.add('visible');
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => errorMsg.classList.remove('visible'), 5000);
+};
+
+// Sends a request to the API, shows it in the "Last API call" panel and returns the JSON data.
+// If the server answers with an error status, the error message from the API is thrown.
 async function api(method, url, body) {
   const options = { method, headers: {} };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
-  const response = await fetch(url, options);
-  const text = await response.text();
+  const res = await fetch(url, options);
+  const text = await res.text();
   const data = text ? JSON.parse(text) : null;
 
-  const cls = response.ok ? 'status-ok' : 'status-err';
-  $('#log-request').innerHTML = `${method} ${escapeHtml(url)} &rarr; <span class="${cls}">${response.status} ${escapeHtml(response.statusText)}</span>`
+  const cls = res.ok ? 'status-ok' : 'status-err';
+  $('#log-request').innerHTML = `${method} ${escapeHtml(url)} &rarr; <span class="${cls}">${res.status} ${escapeHtml(res.statusText)}</span>`
     + (body !== undefined ? `<br><span class="muted">Request body: ${escapeHtml(JSON.stringify(body))}</span>` : '');
   $('#log-response').textContent = data === null ? '(no content)' : JSON.stringify(data, null, 2);
 
-  if (!response.ok) {
-    throw new Error(data?.error || `HTTP ${response.status}`);
-  }
+  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return data;
 }
 
-// Runs an action and shows an alert if the API returned an error.
+// Runs an action and shows the error message if something fails.
 async function run(action) {
   try {
     await action();
   } catch (err) {
-    alert(err.message);
+    showError(err.message);
   }
 }
 
-function formData(form) {
-  const data = Object.fromEntries(new FormData(form).entries());
-  for (const key of Object.keys(data)) {
-    if (data[key] === '') delete data[key];
-  }
-  return data;
+// Calls fn only after the user stopped typing for 300 ms (debouncing), so not every key press sends a request.
+function debounce(fn) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), 300);
+  };
 }
 
 // ---------------- Tabs ----------------
-document.querySelectorAll('#tabs button').forEach((button) => {
-  button.addEventListener('click', () => {
-    document.querySelectorAll('#tabs button, .tab').forEach((el) => el.classList.remove('active'));
-    button.classList.add('active');
-    $('#' + button.dataset.tab).classList.add('active');
-    loaders[button.dataset.tab]();
-  });
+document.querySelector('#tabs').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  document.querySelectorAll('#tabs button, .tab').forEach((el) => el.classList.remove('active'));
+  button.classList.add('active');
+  $('#' + button.dataset.tab).classList.add('active');
+  loaders[button.dataset.tab]();
 });
 
-// ---------------- Generic CRUD wiring ----------------
-// Customers, employees and products work the same way: a form (add / edit) and a table (list / delete).
-function setupCrud({ name, url, form, title, toPayload, fillForm }) {
+// ---------------- Generic add / edit form ----------------
+// Customers, employees and products all have a form that adds (POST) or, after "Edit", replaces (PUT) a record.
+function setupForm({ name, url, form, title, toPayload, fillForm, reload }) {
   const formEl = $(form);
 
-  formEl.addEventListener('submit', (event) => {
-    event.preventDefault();
-    run(async () => {
-      const data = formData(formEl);
-      const id = data.id;
-      const payload = toPayload(data);
-      if (id) {
-        await api('PUT', `${url}/${id}`, payload);
-      } else {
-        await api('POST', url, payload);
-      }
-      resetForm();
-      await loaders[name + 's']();
-    });
-  });
-
-  function resetForm() {
+  const resetForm = () => {
     formEl.reset();
     formEl.elements.id.value = '';
     $(title).textContent = `Add ${name}`;
-  }
+  };
+
+  formEl.addEventListener('submit', (e) => {
+    e.preventDefault(); // stop the browser from reloading the page
+    run(async () => {
+      const data = Object.fromEntries(new FormData(formEl).entries());
+      if (data.id) {
+        await api('PUT', `${url}/${data.id}`, toPayload(data));
+      } else {
+        await api('POST', url, toPayload(data));
+      }
+      resetForm();
+      await reload();
+    });
+  });
+
   document.querySelector(`[data-reset="${name}"]`).addEventListener('click', resetForm);
 
   return {
-    edit(record) {
+    // "Edit" loads the latest version of the record from the API and puts it into the form.
+    edit: (id) => run(async () => {
+      const record = await api('GET', `${url}/${id}`);
       fillForm(formEl, record);
       formEl.elements.id.value = record.id;
       $(title).textContent = `Edit ${name} #${record.id}`;
-    },
-    remove(id) {
-      if (!confirm(`Delete ${name} #${id}?`)) return;
-      run(async () => {
-        await api('DELETE', `${url}/${id}`);
-        await loaders[name + 's']();
-      });
-    },
+    }),
+    remove: (id) => run(async () => {
+      await api('DELETE', `${url}/${id}`);
+      await reload();
+    }),
   };
 }
 
 // ---------------- Customers ----------------
-const customers = setupCrud({
+const customerForm = setupForm({
   name: 'customer', url: '/api/customers', form: '#customer-form', title: '#customer-form-title',
   toPayload: (d) => ({ name: d.name, email: d.email, phone: d.phone, address: d.address }),
   fillForm: (f, c) => { f.name.value = c.name; f.email.value = c.email; f.phone.value = c.phone || ''; f.address.value = c.address || ''; },
+  reload: () => loadCustomers(),
 });
 
 async function loadCustomers() {
-  const list = await api('GET', '/api/customers');
-  window.customerList = list;
+  const query = $('#customer-search').value.trim();
+  const list = await api('GET', '/api/customers' + (query ? `?name=${encodeURIComponent(query)}` : ''));
   $('#customers-body').innerHTML = list.map((c) => `
     <tr><td>${c.id}</td><td>${escapeHtml(c.name)}</td><td>${escapeHtml(c.email)}</td>
       <td>${escapeHtml(c.phone)}</td><td>${escapeHtml(c.address)}</td>
-      <td><button class="small secondary" onclick="customers.edit(customerList.find(x => x.id === ${c.id}))">Edit</button>
-          <button class="small secondary" onclick="showCustomerOrders(${c.id})">Orders</button>
-          <button class="small danger" onclick="customers.remove(${c.id})">Delete</button></td></tr>`).join('');
+      <td><button class="small secondary edit-btn" data-id="${c.id}">Edit</button>
+          <button class="small secondary orders-btn" data-id="${c.id}">Orders</button>
+          <button class="small danger delete-btn" data-id="${c.id}">Delete</button></td></tr>`).join('');
 }
 
-function showCustomerOrders(id) {
-  run(() => api('GET', `/api/customers/${id}/orders`));
-}
+$('#customers-body').addEventListener('click', (e) => {
+  const btn = e.target.closest('.edit-btn, .orders-btn, .delete-btn');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  if (btn.classList.contains('edit-btn')) customerForm.edit(id);
+  if (btn.classList.contains('delete-btn')) customerForm.remove(id);
+  if (btn.classList.contains('orders-btn')) run(() => api('GET', `/api/customers/${id}/orders`));
+});
+$('#customer-search').addEventListener('input', debounce(() => run(loadCustomers)));
 
 // ---------------- Employees ----------------
-const employees = setupCrud({
+let roles = [];
+const roleOptions = (selected) => roles.map((r) => `<option ${r === selected ? 'selected' : ''}>${r}</option>`).join('');
+
+const employeeForm = setupForm({
   name: 'employee', url: '/api/employees', form: '#employee-form', title: '#employee-form-title',
   toPayload: (d) => ({ name: d.name, email: d.email, role: d.role, salary: Number(d.salary) }),
   fillForm: (f, e) => { f.name.value = e.name; f.email.value = e.email; f.role.value = e.role; f.salary.value = e.salary; },
+  reload: () => loadEmployees(),
 });
 
 async function loadEmployees() {
-  const roles = await api('GET', '/api/employees/roles');
-  const roleOptions = (selected) => roles.map((r) => `<option ${r === selected ? 'selected' : ''}>${r}</option>`).join('');
-  document.querySelectorAll('.role-select').forEach((s) => { if (!s.options.length) s.innerHTML = roleOptions(); });
-
+  if (roles.length === 0) {
+    roles = await api('GET', '/api/employees/roles');
+    $('#employee-form select[name="role"]').innerHTML = roleOptions();
+  }
   const list = await api('GET', '/api/employees');
-  window.employeeList = list;
   $('#employees-body').innerHTML = list.map((e) => `
     <tr><td>${e.id}</td><td>${escapeHtml(e.name)}</td><td>${escapeHtml(e.email)}</td>
-      <td><select onchange="changeRole(${e.id}, this.value)">${roleOptions(e.role)}</select></td>
-      <td class="num">${money(e.salary)}</td><td>${String(e.hired_at).slice(0, 10)}</td>
-      <td><button class="small secondary" onclick="employees.edit(employeeList.find(x => x.id === ${e.id}))">Edit</button>
-          <button class="small danger" onclick="employees.remove(${e.id})">Delete</button></td></tr>`).join('');
+      <td><select class="role-select" data-id="${e.id}">${roleOptions(e.role)}</select></td>
+      <td class="num">${money(e.salary)}</td><td>${e.hired_at}</td>
+      <td><button class="small secondary edit-btn" data-id="${e.id}">Edit</button>
+          <button class="small danger delete-btn" data-id="${e.id}">Delete</button></td></tr>`).join('');
 }
 
-function changeRole(id, role) {
+$('#employees-body').addEventListener('click', (e) => {
+  const btn = e.target.closest('.edit-btn, .delete-btn');
+  if (!btn) return;
+  if (btn.classList.contains('edit-btn')) employeeForm.edit(btn.dataset.id);
+  if (btn.classList.contains('delete-btn')) employeeForm.remove(btn.dataset.id);
+});
+
+// Changing the role in the table sends a PATCH with only the role field.
+$('#employees-body').addEventListener('change', (e) => {
+  const select = e.target.closest('.role-select');
+  if (!select) return;
   run(async () => {
-    await api('PATCH', `/api/employees/${id}/role`, { role });
+    await api('PATCH', `/api/employees/${select.dataset.id}`, { role: select.value });
     await loadEmployees();
   });
-}
+});
 
 // ---------------- Products ----------------
-const products = setupCrud({
+const productForm = setupForm({
   name: 'product', url: '/api/products', form: '#product-form', title: '#product-form-title',
   toPayload: (d) => ({ name: d.name, category: d.category, price: Number(d.price), stockQuantity: Number(d.stockQuantity), description: d.description }),
   fillForm: (f, p) => { f.name.value = p.name; f.category.value = p.category; f.price.value = p.price; f.stockQuantity.value = p.stock_quantity; f.description.value = p.description || ''; },
+  reload: () => loadProducts(),
 });
 
 async function loadProducts() {
-  const category = $('#product-filter').value;
-  const list = await api('GET', '/api/products' + (category ? `?category=${category}` : ''));
-  window.productList = list;
+  const params = new URLSearchParams();
+  const query = $('#product-search').value.trim();
+  if (query) params.set('name', query);
+  if ($('#product-filter').value) params.set('category', $('#product-filter').value);
+  const list = await api('GET', '/api/products' + (params.toString() ? `?${params}` : ''));
   $('#products-body').innerHTML = list.map((p) => `
     <tr><td>${p.id}</td><td>${escapeHtml(p.name)}</td><td>${p.category}</td>
-      <td class="num">${money(p.price)}</td><td class="num">${p.stock_quantity}</td>
-      <td><input type="number" step="1" value="1" id="stock-change-${p.id}">
-          <button class="small secondary" onclick="changeStock(${p.id}, 1)">Add</button>
-          <button class="small secondary" onclick="changeStock(${p.id}, -1)">Remove</button></td>
-      <td><button class="small secondary" onclick="products.edit(productList.find(x => x.id === ${p.id}))">Edit</button>
-          <button class="small danger" onclick="products.remove(${p.id})">Delete</button></td></tr>`).join('');
+      <td class="num">${money(p.price)}</td>
+      <td><input type="number" min="0" step="1" value="${p.stock_quantity}" id="stock-${p.id}">
+          <button class="small secondary stock-btn" data-id="${p.id}">Set stock</button></td>
+      <td><button class="small secondary edit-btn" data-id="${p.id}">Edit</button>
+          <button class="small danger delete-btn" data-id="${p.id}">Delete</button></td></tr>`).join('');
 }
-$('#product-filter').addEventListener('change', () => run(loadProducts));
 
-function changeStock(id, sign) {
-  const amount = Number($(`#stock-change-${id}`).value);
-  run(async () => {
-    await api('PATCH', `/api/products/${id}/stock`, { change: sign * amount });
-    await loadProducts();
-  });
-}
+$('#products-body').addEventListener('click', (e) => {
+  const btn = e.target.closest('.stock-btn, .edit-btn, .delete-btn');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  if (btn.classList.contains('edit-btn')) productForm.edit(id);
+  if (btn.classList.contains('delete-btn')) productForm.remove(id);
+  if (btn.classList.contains('stock-btn')) {
+    // Updating the inventory is a PATCH of one field.
+    run(async () => {
+      await api('PATCH', `/api/products/${id}`, { stockQuantity: Number($(`#stock-${id}`).value) });
+      await loadProducts();
+    });
+  }
+});
+$('#product-search').addEventListener('input', debounce(() => run(loadProducts)));
+$('#product-filter').addEventListener('change', () => run(loadProducts));
 
 // ---------------- Orders ----------------
 async function loadOrders() {
@@ -186,13 +228,18 @@ async function loadOrders() {
     <tr><td>${o.id}</td><td>${escapeHtml(o.customer_name)}</td><td>${escapeHtml(o.employee_name) || '<span class="muted">-</span>'}</td>
       <td>${new Date(o.order_date).toLocaleString()}</td><td><span class="badge ${o.status}">${o.status}</span></td>
       <td class="num">${money(o.total_amount)}</td>
-      <td><button class="small secondary" onclick="showOrder(${o.id})">Details</button></td></tr>`).join('');
+      <td><button class="small secondary details-btn" data-id="${o.id}">Details</button></td></tr>`).join('');
 }
+
+$('#orders-body').addEventListener('click', (e) => {
+  const btn = e.target.closest('.details-btn');
+  if (btn) showOrder(btn.dataset.id);
+});
 
 function showOrder(id) {
   run(async () => {
     const o = await api('GET', `/api/orders/${id}`);
-    const closed = o.status === 'cancelled';
+    const open = o.status !== 'cancelled';
     $('#order-details').innerHTML = `
       <h2>Order #${o.id} <span class="badge ${o.status}">${o.status}</span></h2>
       <p><b>Customer:</b> ${escapeHtml(o.customer_name)} (${escapeHtml(o.customer_email)})<br>
@@ -203,34 +250,34 @@ function showOrder(id) {
           <td class="num">${money(i.unit_price)}</td><td class="num">${money(i.line_total)}</td></tr>`).join('')}
       </tbody></table>
       <p class="total"><b>Total: ${money(o.total_amount)} KZT</b></p>
-      <div class="actions">
-        <button class="small secondary" onclick="run(() => api('GET', '/api/orders/${o.id}/total'))">Recalculate total</button>
-        ${closed ? '' : `
+      <div class="actions" data-id="${o.id}">
+        <button class="small secondary total-btn">Recalculate total</button>
+        ${open ? `
         <select class="small" id="status-select">
           ${['pending', 'shipped', 'delivered'].map((s) => `<option ${s === o.status ? 'selected' : ''}>${s}</option>`).join('')}
         </select>
-        <button class="small" onclick="changeStatus(${o.id})">Set status</button>
-        ${o.status === 'delivered' ? '' : `<button class="small danger" onclick="cancelOrder(${o.id})">Cancel order</button>`}`}
+        <button class="small status-btn">Set status</button>
+        ${o.status === 'delivered' ? '' : '<button class="small danger cancel-btn">Cancel order</button>'}` : ''}
       </div>`;
   });
 }
 
-function changeStatus(id) {
+// The details panel is redrawn for every order, so its buttons are also handled by delegation.
+$('#order-details').addEventListener('click', (e) => {
+  const btn = e.target.closest('.total-btn, .status-btn, .cancel-btn');
+  if (!btn) return;
+  const id = btn.closest('[data-id]').dataset.id;
+  if (btn.classList.contains('total-btn')) {
+    run(() => api('GET', `/api/orders/${id}/total`));
+    return;
+  }
+  const status = btn.classList.contains('cancel-btn') ? 'cancelled' : $('#status-select').value;
   run(async () => {
-    await api('PATCH', `/api/orders/${id}/status`, { status: $('#status-select').value });
+    await api('PATCH', `/api/orders/${id}`, { status });
     await loadOrders();
     showOrder(id);
   });
-}
-
-function cancelOrder(id) {
-  if (!confirm(`Cancel order #${id}? Items will be returned to stock.`)) return;
-  run(async () => {
-    await api('POST', `/api/orders/${id}/cancel`);
-    await loadOrders();
-    showOrder(id);
-  });
-}
+});
 
 // ---------------- Place order ----------------
 let orderProducts = [];
@@ -255,9 +302,7 @@ function addOrderLine() {
     <td class="num line-price"></td>
     <td><input type="number" class="line-qty" min="1" step="1" value="1"></td>
     <td class="num line-total"></td>
-    <td><button type="button" class="small secondary">&times;</button></td>`;
-  row.querySelector('button').addEventListener('click', () => { row.remove(); updateOrderTotal(); });
-  row.querySelectorAll('select, input').forEach((el) => el.addEventListener('input', updateOrderTotal));
+    <td><button type="button" class="small secondary remove-line">&times;</button></td>`;
   $('#order-lines').appendChild(row);
   updateOrderTotal();
 }
@@ -277,9 +322,16 @@ function updateOrderTotal() {
 }
 
 $('#add-line').addEventListener('click', addOrderLine);
+$('#order-lines').addEventListener('input', updateOrderTotal);
+$('#order-lines').addEventListener('click', (e) => {
+  const btn = e.target.closest('.remove-line');
+  if (!btn) return;
+  btn.closest('tr').remove();
+  updateOrderTotal();
+});
 
-$('#order-form').addEventListener('submit', (event) => {
-  event.preventDefault();
+$('#order-form').addEventListener('submit', (e) => {
+  e.preventDefault();
   run(async () => {
     const items = [...document.querySelectorAll('#order-lines tr')].map((row) => ({
       productId: Number(row.querySelector('.line-product').value),
@@ -291,7 +343,7 @@ $('#order-form').addEventListener('submit', (event) => {
       employeeId: employeeId ? Number(employeeId) : undefined,
       items,
     });
-    alert(`Order #${order.id} placed. Total: ${money(order.total_amount)} KZT`);
+    $('#order-result').textContent = `Order #${order.id} placed. Total: ${money(order.total_amount)} KZT`;
     await loadPlaceOrder();
   });
 });
@@ -304,7 +356,6 @@ const loaders = {
   orders: () => run(loadOrders),
   'place-order': () => run(loadPlaceOrder),
 };
-$('#customers-refresh').addEventListener('click', loaders.customers);
 $('#employees-refresh').addEventListener('click', loaders.employees);
 $('#orders-refresh').addEventListener('click', loaders.orders);
 

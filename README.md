@@ -22,11 +22,17 @@ ICT Assignment 2: a RESTful web service for an e-commerce platform. It manages c
    ```bash
    npm start
    ```
+5. Optional, run it with PM2 (restarts automatically after a crash):
+   ```bash
+   npm install -g pm2
+   pm2 start src/server.js --name ecommerce
+   pm2 logs ecommerce
+   ```
 
 ## Testing the API
 
 - **Browser:** http://localhost:3000. Every action shows the HTTP request, status code and JSON response in the "Last API call" panel. You can open a tab directly, e.g. `http://localhost:3000/#orders`.
-- **curl:** run this in Git Bash while the server is running, after a fresh `npm run db:init`. It runs 42 checks:
+- **curl:** run this in Git Bash while the server is running, after a fresh `npm run db:init`. It runs 48 checks:
   ```bash
   npm run test:api
   ```
@@ -36,10 +42,10 @@ ICT Assignment 2: a RESTful web service for an e-commerce platform. It manages c
 
 | Resource  | Endpoints |
 |-----------|-----------|
-| Customers | `GET/POST /api/customers`, `GET/PUT/DELETE /api/customers/:id`, `GET /api/customers/:id/orders` |
-| Employees | `GET/POST /api/employees`, `GET/PUT/DELETE /api/employees/:id`, `PATCH /api/employees/:id/role`, `GET /api/employees/roles` |
-| Products  | `GET/POST /api/products`, `GET/PUT/DELETE /api/products/:id`, `PATCH /api/products/:id/stock` |
-| Orders    | `GET/POST /api/orders`, `GET /api/orders/:id`, `GET /api/orders/:id/total`, `PATCH /api/orders/:id/status`, `POST /api/orders/:id/cancel` |
+| Customers | `GET/POST /api/customers` (`?name=` search), `GET/PUT/PATCH/DELETE /api/customers/:id`, `GET /api/customers/:id/orders` |
+| Employees | `GET/POST /api/employees` (`?role=`), `GET/PUT/PATCH/DELETE /api/employees/:id` (PATCH `{ role }` changes the role), `GET /api/employees/roles` |
+| Products  | `GET/POST /api/products` (`?name=`, `?category=`), `GET/PUT/PATCH/DELETE /api/products/:id` (PATCH `{ stockQuantity }` updates inventory) |
+| Orders    | `GET/POST /api/orders`, `GET /api/orders/:id`, `GET /api/orders/:id/total`, `PATCH /api/orders/:id` (`{ status }`; `cancelled` returns stock) |
 
 ## Project structure
 
@@ -50,8 +56,7 @@ src/server.js       entry point: loads .env, checks the DB, starts the server
 src/app.js          Express app: JSON parsing, static files, routes, error handling
 src/db.js           PostgreSQL connection pool
 src/routes/         customers, employees, products, orders
-src/middleware/     errorHandler.js (errors -> JSON + status codes)
-src/utils/          validation.js (input checks, HttpError)
+src/utils/          validation.js (input checks, parseId, sendDbError)
 public/             test frontend (HTML/CSS/JS)
 tests/              api-test.sh (curl), api.http (HTTP client)
 docs/               report, deployment diagram, ER diagram, screenshots, test output
