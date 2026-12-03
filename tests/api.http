@@ -1,0 +1,88 @@
+### REST API requests for the IntelliJ HTTP Client / VS Code "REST Client" extension.
+### Click the green arrow next to a request to send it. Server must be running (npm start).
+
+@base = http://localhost:3000/api
+
+### ---------- Customers ----------
+GET {{base}}/customers
+
+###
+GET {{base}}/customers/1
+
+###
+POST {{base}}/customers
+Content-Type: application/json
+
+{ "name": "Test User", "email": "test@mail.kz", "phone": "+7 700 000 0000", "address": "Almaty" }
+
+###
+PUT {{base}}/customers/4
+Content-Type: application/json
+
+{ "name": "Test User Updated", "email": "test@mail.kz", "address": "Astana" }
+
+###
+GET {{base}}/customers/1/orders
+
+###
+DELETE {{base}}/customers/4
+
+### ---------- Employees ----------
+GET {{base}}/employees?role=sales
+
+###
+POST {{base}}/employees
+Content-Type: application/json
+
+{ "name": "Aliya Kim", "email": "aliya@shop.kz", "role": "support", "salary": 320000 }
+
+###
+PATCH {{base}}/employees/4/role
+Content-Type: application/json
+
+{ "role": "sales" }
+
+###
+DELETE {{base}}/employees/4
+
+### ---------- Products ----------
+GET {{base}}/products?category=book
+
+###
+POST {{base}}/products
+Content-Type: application/json
+
+{ "name": "Jeans", "category": "clothing", "price": 22000, "stockQuantity": 8, "description": "Size 32" }
+
+###
+PATCH {{base}}/products/7/stock
+Content-Type: application/json
+
+{ "change": 5 }
+
+###
+DELETE {{base}}/products/7
+
+### ---------- Orders ----------
+POST {{base}}/orders
+Content-Type: application/json
+
+{ "customerId": 2, "employeeId": 2, "items": [ { "productId": 5, "quantity": 2 }, { "productId": 2, "quantity": 1 } ] }
+
+###
+GET {{base}}/orders
+
+###
+GET {{base}}/orders/2
+
+###
+GET {{base}}/orders/2/total
+
+###
+PATCH {{base}}/orders/2/status
+Content-Type: application/json
+
+{ "status": "shipped" }
+
+###
+POST {{base}}/orders/2/cancel

@@ -1,0 +1,27 @@
+{
+  "id": 2,
+  "customer_id": 2,
+  "employee_id": 2,
+  "order_date": "2026-12-03T14:05:58.170Z",
+  "status": "pending",
+  "total_amount": 51000,
+  "customer_name": "Daniyar Seitkali",
+  "customer_email": "daniyar@mail.kz",
+  "employee_name": "Saule Omarova",
+  "items": [
+    {
+      "product_id": 2,
+      "product_name": "Head First Java",
+      "quantity": 1,
+      "unit_price": 15000,
+      "line_total": 15000
+    },
+    {
+      "product_id": 5,
+      "product_name": "Hoodie",
+      "quantity": 2,
+      "unit_price": 18000,
+      "line_total": 36000
+    }
+  ]
+}

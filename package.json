@@ -1,0 +1,22 @@
+{
+  "name": "ecommerce-web-service",
+  "version": "1.0.0",
+  "description": "RESTful e-commerce web service with Node.js, Express and PostgreSQL (ICT Assignment 2)",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:init": "node scripts/init-db.js",
+    "test:api": "bash tests/api-test.sh"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "author": "Madiyar Seilkhan",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.1.0",
+    "pg": "^8.16.0"
+  }
+}

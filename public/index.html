@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>E-Commerce Service Tester</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>E-Commerce Web Service</h1>
+  <nav id="tabs">
+    <button data-tab="customers" class="active">Customers</button>
+    <button data-tab="employees">Employees</button>
+    <button data-tab="products">Products</button>
+    <button data-tab="orders">Orders</button>
+    <button data-tab="place-order">Place Order</button>
+  </nav>
+</header>
+
+<main>
+  <!-- CUSTOMERS -->
+  <section id="customers" class="tab active">
+    <div class="panel">
+      <h2 id="customer-form-title">Add customer</h2>
+      <form id="customer-form">
+        <input type="hidden" name="id">
+        <label>Name <input name="name" required></label>
+        <label>Email <input name="email" type="email" required></label>
+        <label>Phone <input name="phone"></label>
+        <label>Address <input name="address"></label>
+        <div class="actions">
+          <button type="submit">Save</button>
+          <button type="button" class="secondary" data-reset="customer">Clear</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel wide">
+      <h2>Customers <button class="small secondary" id="customers-refresh">Refresh</button></h2>
+      <table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th></th></tr></thead>
+        <tbody id="customers-body"></tbody></table>
+    </div>
+  </section>
+
+  <!-- EMPLOYEES -->
+  <section id="employees" class="tab">
+    <div class="panel">
+      <h2 id="employee-form-title">Add employee</h2>
+      <form id="employee-form">
+        <input type="hidden" name="id">
+        <label>Name <input name="name" required></label>
+        <label>Email <input name="email" type="email" required></label>
+        <label>Role <select name="role" class="role-select"></select></label>
+        <label>Salary (KZT) <input name="salary" type="number" min="0" step="0.01" required></label>
+        <div class="actions">
+          <button type="submit">Save</button>
+          <button type="button" class="secondary" data-reset="employee">Clear</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel wide">
+      <h2>Employees <button class="small secondary" id="employees-refresh">Refresh</button></h2>
+      <table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Salary</th><th>Hired</th><th></th></tr></thead>
+        <tbody id="employees-body"></tbody></table>
+    </div>
+  </section>
+
+  <!-- PRODUCTS -->
+  <section id="products" class="tab">
+    <div class="panel">
+      <h2 id="product-form-title">Add product</h2>
+      <form id="product-form">
+        <input type="hidden" name="id">
+        <label>Name <input name="name" required></label>
+        <label>Category
+          <select name="category">
+            <option value="book">book</option>
+            <option value="electronics">electronics</option>
+            <option value="clothing">clothing</option>
+          </select>
+        </label>
+        <label>Price (KZT) <input name="price" type="number" min="0" step="0.01" required></label>
+        <label>Stock quantity <input name="stockQuantity" type="number" min="0" step="1" required></label>
+        <label>Description <input name="description"></label>
+        <div class="actions">
+          <button type="submit">Save</button>
+          <button type="button" class="secondary" data-reset="product">Clear</button>
+        </div>
+      </form>
+    </div>
+    <div class="panel wide">
+      <h2>Products
+        <select id="product-filter" class="small">
+          <option value="">all categories</option>
+          <option value="book">book</option>
+          <option value="electronics">electronics</option>
+          <option value="clothing">clothing</option>
+        </select>
+      </h2>
+      <table><thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Inventory</th><th></th></tr></thead>
+        <tbody id="products-body"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ORDERS -->
+  <section id="orders" class="tab">
+    <div class="panel wide">
+      <h2>Orders <button class="small secondary" id="orders-refresh">Refresh</button></h2>
+      <table><thead><tr><th>ID</th><th>Customer</th><th>Handled by</th><th>Date</th><th>Status</th><th>Total</th><th></th></tr></thead>
+        <tbody id="orders-body"></tbody></table>
+    </div>
+    <div class="panel" id="order-details">
+      <h2>Order details</h2>
+      <p class="muted">Click "Details" on an order.</p>
+    </div>
+  </section>
+
+  <!-- PLACE ORDER -->
+  <section id="place-order" class="tab">
+    <div class="panel wide">
+      <h2>Place a new order</h2>
+      <form id="order-form">
+        <div class="row">
+          <label>Customer <select name="customerId" id="order-customer" required></select></label>
+          <label>Handled by (optional) <select name="employeeId" id="order-employee"></select></label>
+        </div>
+        <table>
+          <thead><tr><th>Product</th><th>Unit price</th><th>Quantity</th><th>Line total</th><th></th></tr></thead>
+          <tbody id="order-lines"></tbody>
+        </table>
+        <div class="actions">
+          <button type="button" class="secondary" id="add-line">+ Add product</button>
+          <span class="total">Total: <b id="order-total">0.00</b> KZT</span>
+          <button type="submit">Place order</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- RESPONSE LOG -->
+  <section class="panel log">
+    <h2>Last API call</h2>
+    <div id="log-request" class="muted">No request yet.</div>
+    <pre id="log-response"></pre>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

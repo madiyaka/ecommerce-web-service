@@ -1,0 +1,2041 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>E-Commerce Web Service Report</title>
+<style>
+@page { size: A4; margin: 18mm 17mm; }
+@page wide { size: A4 landscape; margin: 10mm; }
+body { font-family: Calibri, 'Segoe UI', Arial, sans-serif; font-size: 11pt; line-height: 1.45; color: #111; }
+h2 { font-size: 15pt; border-bottom: 2px solid #1e3a8a; padding-bottom: 3px; margin-top: 24px; color: #1e3a8a; }
+h3 { font-size: 12pt; margin: 16px 0 6px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 9.8pt; }
+th, td { border: 1px solid #9ca3af; padding: 4px 6px; text-align: left; vertical-align: top; }
+th { background: #e8eefc; }
+tr { break-inside: avoid; }
+code { font-family: Consolas, monospace; font-size: 9pt; background: #f3f4f6; padding: 0 3px; }
+pre { font-family: Consolas, monospace; font-size: 8pt; line-height: 1.3; background: #f8fafc;
+       border: 1px solid #d1d5db; padding: 8px; white-space: pre-wrap; }
+.endpoints td:nth-child(2) { white-space: nowrap; }
+.endpoints tr.group td { background: #f3f4f6; font-weight: bold; }
+.m { font-family: Consolas, monospace; font-size: 8.5pt; font-weight: bold; padding: 1px 5px; border-radius: 3px; color: #fff; }
+.m.GET { background: #15803d; } .m.POST { background: #1d4ed8; } .m.PUT { background: #b45309; }
+.m.PATCH { background: #7c3aed; } .m.DELETE { background: #b91c1c; }
+.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; text-align: center; break-after: page; }
+.cover .title { font-size: 25pt; font-weight: bold; color: #1e3a8a; margin-bottom: 10px; }
+.cover .sub { font-size: 14pt; color: #374151; margin-bottom: 60px; }
+.cover table { width: 85%; margin: 0 auto; font-size: 12pt; }
+.cover td { border: none; padding: 6px; }
+.cover td:first-child { font-weight: bold; text-align: right; width: 40%; white-space: nowrap; }
+.wide { page: wide; break-before: page; break-after: page; }
+.wide svg { width: 100%; height: auto; max-height: 170mm; }
+.shot { width: 100%; border: 1px solid #d1d5db; margin: 4px 0 10px; }
+.caption { font-size: 9pt; color: #4b5563; text-align: center; margin-top: -6px; }
+.newpage { break-before: page; }
+</style></head><body>
+
+<section class="cover">
+  <div class="title">Web Service Development for<br>an E-Commerce System</div>
+  <div class="sub">Assignment 2 &mdash; Node.js, Express and PostgreSQL</div>
+  <table>
+    <tr><td>Student name:</td><td>Madiyar Seilkhan</td></tr>
+    <tr><td>Course:</td><td>ICT</td></tr>
+    <tr><td>Date of submission:</td><td>3 December 2026</td></tr>
+    
+  </table>
+</section>
+
+<h2>Contents</h2>
+<ol>
+  <li>Objective</li>
+  <li>Requirement Analysis</li>
+  <li>UML Deployment Diagram</li>
+  <li>Database Design (ER Diagram)</li>
+  <li>API Endpoints</li>
+  <li>Design and Implementation Notes</li>
+  <li>Frontend for Testing</li>
+  <li>REST API Testing</li>
+  <li>How to Run</li>
+  <li>Conclusion</li>
+  <li>Annex A &mdash; Source Code</li>
+</ol>
+
+<h2>1. Objective</h2>
+<p>The goal of this project is to design and build a <b>RESTful web service</b> for an e-commerce platform using
+<b>Node.js</b> with the <b>Express</b> framework and a <b>PostgreSQL</b> database. The service manages customers,
+employees, products (inventory) and orders. A customer's order is linked to the products it contains and,
+optionally, to the employee who handled it.</p>
+<p>All requests and responses use <b>JSON</b>. The service uses the correct HTTP methods (GET, POST, PUT, PATCH,
+DELETE) and status codes (200, 201, 204, 400, 404, 409, 500). A simple browser interface is included for testing every
+service, and the API is also tested automatically with <b>curl</b>.</p>
+<p>This assignment continues Assignment 1 (the Java console e-commerce system): the same domain
+(users, products of three categories, orders with order items) is now stored in a relational database and offered
+over HTTP, so any client can use it.</p>
+
+<h2>2. Requirement Analysis</h2>
+<h3>2.1 Functional requirements</h3>
+<table>
+<tr><th>ID</th><th>Requirement</th><th>Endpoints</th></tr>
+<tr><td>FR1</td><td>Add, update, list, view and delete customers</td><td><code>/api/customers</code></td></tr>
+<tr><td>FR2</td><td>Manage employees and their roles (manager, sales, warehouse, support)</td><td><code>/api/employees</code>, <code>PATCH /:id/role</code></td></tr>
+<tr><td>FR3</td><td>Add new products, update inventory, list and remove products</td><td><code>/api/products</code>, <code>PATCH /:id/stock</code></td></tr>
+<tr><td>FR4</td><td>Add new orders, view order details and calculate totals</td><td><code>/api/orders</code>, <code>GET /:id</code>, <code>GET /:id/total</code></td></tr>
+<tr><td>FR5</td><td>Place an order associated with a customer and with products (and optionally the handling employee); stock decreases</td><td><code>POST /api/orders</code></td></tr>
+<tr><td>FR6</td><td>Change order status and cancel an order (items return to stock)</td><td><code>PATCH /:id/status</code>, <code>POST /:id/cancel</code></td></tr>
+<tr><td>FR7</td><td>Provide a simple interface for testing the services</td><td><code>public/</code> served at <code>/</code></td></tr>
+</table>
+
+<h3>2.2 Non-functional requirements</h3>
+<ul>
+  <li><b>JSON</b> request and response bodies; errors are returned as <code>{ "error": "message" }</code>.</li>
+  <li><b>Correct HTTP semantics</b>: 201 + <code>Location</code> header on create, 204 on delete, 404 for missing records, 400 for invalid input, 409 for conflicts.</li>
+  <li><b>Data integrity</b>: primary/foreign keys, UNIQUE and CHECK constraints in the database; placing an order is a single transaction.</li>
+  <li><b>Security</b>: all SQL uses parameterised queries (no SQL injection); the database password is kept in <code>.env</code>, which is not committed to Git.</li>
+  <li><b>Maintainability</b>: code is split into routes, database access, validation and error-handling modules.</li>
+</ul>
+
+<h3>2.3 Entities and data</h3>
+<table>
+<tr><th>Entity</th><th>Main attributes</th><th>Rules</th></tr>
+<tr><td>Customer</td><td>id, name, email, phone, address, created_at</td><td>email unique; cannot be deleted while having orders</td></tr>
+<tr><td>Employee</td><td>id, name, email, role, salary, hired_at</td><td>role is one of 4 values; salary &ge; 0</td></tr>
+<tr><td>Product</td><td>id, name, category, price, stock_quantity, description</td><td>category: book / electronics / clothing; price &ge; 0; stock &ge; 0</td></tr>
+<tr><td>Order</td><td>id, customer_id, employee_id, order_date, status, total_amount</td><td>belongs to exactly one customer; status pending / shipped / delivered / cancelled</td></tr>
+<tr><td>Order item</td><td>order_id, product_id, quantity, unit_price</td><td>quantity &gt; 0; unit price copied at purchase time</td></tr>
+</table>
+
+<section class="wide">
+<h2>3. UML Deployment Diagram</h2>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="640" viewBox="0 0 1440 640"><style>
+text{font-family:Arial,Helvetica,sans-serif;fill:#111827}
+.node{fill:#eef2ff;stroke:#1f2937;stroke-width:1.4}
+.node3d{fill:#dbe3fb;stroke:#1f2937;stroke-width:1.4}
+.env{fill:#ffffff;stroke:#1f2937;stroke-width:1.2}
+.env3d{fill:#e5e7eb;stroke:#1f2937;stroke-width:1.2}
+.art{fill:#fffbeb;stroke:#1f2937;stroke-width:1.1}
+.db{fill:#ecfdf5;stroke:#1f2937;stroke-width:1.2}
+.line{fill:none;stroke:#1f2937;stroke-width:1.5}
+.dash{fill:none;stroke:#6b7280;stroke-width:1.2;stroke-dasharray:5 4}
+.stereo{font-size:11px;fill:#374151}
+.title{font-size:14px;font-weight:bold}
+.small{font-size:11.5px}
+.mono{font-family:Consolas,'Courier New',monospace;font-size:11.5px}
+.lbl{font-size:12px;fill:#1d4ed8}
+.note{fill:#fefce8;stroke:#a16207;stroke-width:1}
+.ehead{fill:#1e3a8a;stroke:#1f2937;stroke-width:1.4}
+.ebox{fill:#ffffff;stroke:#1f2937;stroke-width:1.4}
+.ehtext{font-size:14px;font-weight:bold;fill:#ffffff}
+.key{font-size:11px;font-weight:bold;fill:#b45309}
+.col{font-size:12.5px}
+.type{font-size:12px;fill:#4b5563}
+.rowline{stroke:#e5e7eb;stroke-width:1}
+.circ{fill:#ffffff;stroke:#1f2937;stroke-width:1.5}
+</style><rect width="100%" height="100%" fill="#ffffff"/><text x="20" y="26" class="title" text-anchor="start">UML Deployment Diagram — E-Commerce Web Service</text><path d="M30,70 L44,56 L384,56 L370,70 Z" class="node3d"/><path d="M370,70 L384,56 L384,526 L370,540 Z" class="node3d"/><rect x="30" y="70" width="340" height="470" class="node"/><text x="200.0" y="90" class="stereo" text-anchor="middle">«device»</text><text x="200.0" y="107" class="title" text-anchor="middle">Client PC</text><path d="M48,134 L58,124 L352,124 L342,134 Z" class="env3d"/><path d="M342,134 L352,124 L352,334 L342,344 Z" class="env3d"/><rect x="48" y="134" width="294" height="210" class="env"/><text x="195.0" y="151" class="stereo" text-anchor="middle">«execution environment»</text><text x="195.0" y="167" class="small" text-anchor="middle">Web Browser (Chrome / Edge)</text><rect x="62" y="180" width="266" height="45" class="art"/><path d="M308,186 L317,186 L321,190 L321,200 L308,200 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M317,186 L317,190 L321,190" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="70" y="192" class="stereo" text-anchor="start">«artifact»</text><text x="70" y="205" class="small" text-anchor="start">index.html</text><text x="76" y="221" class="mono" text-anchor="start" xml:space="preserve">tabs + forms + tables</text><rect x="62" y="233" width="266" height="45" class="art"/><path d="M308,239 L317,239 L321,243 L321,253 L308,253 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M317,239 L317,243 L321,243" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="70" y="245" class="stereo" text-anchor="start">«artifact»</text><text x="70" y="258" class="small" text-anchor="start">app.js</text><text x="76" y="274" class="mono" text-anchor="start" xml:space="preserve">fetch() calls to the REST API</text><rect x="62" y="286" width="266" height="30" class="art"/><path d="M308,292 L317,292 L321,296 L321,306 L308,306 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M317,292 L317,296 L321,296" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="70" y="298" class="stereo" text-anchor="start">«artifact»</text><text x="70" y="311" class="small" text-anchor="start">style.css</text><path d="M48,370 L58,360 L352,360 L342,370 Z" class="env3d"/><path d="M342,370 L352,360 L352,500 L342,510 Z" class="env3d"/><rect x="48" y="370" width="294" height="140" class="env"/><text x="195.0" y="387" class="stereo" text-anchor="middle">«execution environment»</text><text x="195.0" y="403" class="small" text-anchor="middle">API test tools</text><rect x="62" y="414" width="266" height="45" class="art"/><path d="M308,420 L317,420 L321,424 L321,434 L308,434 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M317,420 L317,424 L321,424" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="70" y="426" class="stereo" text-anchor="start">«artifact»</text><text x="70" y="439" class="small" text-anchor="start">tests/api-test.sh</text><text x="76" y="455" class="mono" text-anchor="start" xml:space="preserve">curl (Git Bash)</text><rect x="62" y="465" width="266" height="30" class="art"/><path d="M308,471 L317,471 L321,475 L321,485 L308,485 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M317,471 L317,475 L321,475" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="70" y="477" class="stereo" text-anchor="start">«artifact»</text><text x="70" y="490" class="small" text-anchor="start">tests/api.http</text><path d="M540,70 L554,56 L944,56 L930,70 Z" class="node3d"/><path d="M930,70 L944,56 L944,526 L930,540 Z" class="node3d"/><rect x="540" y="70" width="390" height="470" class="node"/><text x="735.0" y="90" class="stereo" text-anchor="middle">«device»</text><text x="735.0" y="107" class="title" text-anchor="middle">Application Server</text><path d="M558,134 L568,124 L912,124 L902,134 Z" class="env3d"/><path d="M902,134 L912,124 L912,504 L902,514 Z" class="env3d"/><rect x="558" y="134" width="344" height="380" class="env"/><text x="730.0" y="151" class="stereo" text-anchor="middle">«execution environment»</text><text x="730.0" y="167" class="small" text-anchor="middle">Node.js 22 runtime</text><rect x="572" y="180" width="316" height="135" class="art"/><path d="M868,186 L877,186 L881,190 L881,200 L868,200 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M877,186 L877,190 L881,190" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="580" y="192" class="stereo" text-anchor="start">«artifact»</text><text x="580" y="205" class="small" text-anchor="start">ecommerce-web-service (Express 5)</text><text x="586" y="221" class="mono" text-anchor="start" xml:space="preserve">src/server.js   listens on :3000</text><text x="586" y="236" class="mono" text-anchor="start" xml:space="preserve">src/app.js      middleware + routing</text><text x="586" y="251" class="mono" text-anchor="start" xml:space="preserve">src/routes/     customers, employees,</text><text x="586" y="266" class="mono" text-anchor="start" xml:space="preserve">                products, orders</text><text x="586" y="281" class="mono" text-anchor="start" xml:space="preserve">src/middleware/errorHandler.js</text><text x="586" y="296" class="mono" text-anchor="start" xml:space="preserve">src/db.js       pg connection Pool</text><text x="586" y="311" class="mono" text-anchor="start" xml:space="preserve">public/         static frontend files</text><rect x="572" y="325" width="316" height="60" class="art"/><path d="M868,331 L877,331 L881,335 L881,345 L868,345 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M877,331 L877,335 L881,335" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="580" y="337" class="stereo" text-anchor="start">«artifact»</text><text x="580" y="350" class="small" text-anchor="start">.env</text><text x="586" y="366" class="mono" text-anchor="start" xml:space="preserve">PORT, DB_HOST, DB_PORT,</text><text x="586" y="381" class="mono" text-anchor="start" xml:space="preserve">DB_USER, DB_PASSWORD, DB_NAME</text><rect x="572" y="395" width="316" height="45" class="art"/><path d="M868,401 L877,401 L881,405 L881,415 L868,415 Z" fill="#fff" stroke="#1f2937" stroke-width="0.9"/><path d="M877,401 L877,405 L881,405" fill="none" stroke="#1f2937" stroke-width="0.9"/><text x="580" y="407" class="stereo" text-anchor="start">«artifact»</text><text x="580" y="420" class="small" text-anchor="start">node_modules</text><text x="586" y="436" class="mono" text-anchor="start" xml:space="preserve">express, pg</text><path d="M1110,70 L1124,56 L1424,56 L1410,70 Z" class="node3d"/><path d="M1410,70 L1424,56 L1424,526 L1410,540 Z" class="node3d"/><rect x="1110" y="70" width="300" height="470" class="node"/><text x="1260.0" y="90" class="stereo" text-anchor="middle">«device»</text><text x="1260.0" y="107" class="title" text-anchor="middle">Database Server</text><path d="M1128,134 L1138,124 L1392,124 L1382,134 Z" class="env3d"/><path d="M1382,134 L1392,124 L1392,424 L1382,434 Z" class="env3d"/><rect x="1128" y="134" width="254" height="300" class="env"/><text x="1255.0" y="151" class="stereo" text-anchor="middle">«execution environment»</text><text x="1255.0" y="167" class="small" text-anchor="middle">PostgreSQL 18 (port 5432)</text><path d="M1148,190 L1148,400 A107.0,12 0 0 0 1362,400 L1362,190 Z" class="db"/><ellipse cx="1255.0" cy="190" rx="107.0" ry="12" class="db"/><text x="1255.0" y="222" class="stereo" text-anchor="middle">«database»</text><text x="1255.0" y="238" class="title" text-anchor="middle">ecommerce_db</text><text x="1255.0" y="268" class="mono" text-anchor="middle" xml:space="preserve">customers</text><text x="1255.0" y="290" class="mono" text-anchor="middle" xml:space="preserve">employees</text><text x="1255.0" y="312" class="mono" text-anchor="middle" xml:space="preserve">products</text><text x="1255.0" y="334" class="mono" text-anchor="middle" xml:space="preserve">orders</text><text x="1255.0" y="356" class="mono" text-anchor="middle" xml:space="preserve">order_items</text><text x="1260.0" y="464" class="stereo" text-anchor="middle">created by scripts/init-db.js</text><text x="1260.0" y="479" class="stereo" text-anchor="middle">from db/schema.sql + db/seed.sql</text><path d="M384,250 L540,250" class="line"/><text x="462.0" y="228" class="lbl" text-anchor="middle">«HTTP»</text><text x="462.0" y="242" class="lbl" text-anchor="middle">REST / JSON, port 3000</text><text x="392" y="266" class="lbl" text-anchor="start">1..*</text><text x="534" y="266" class="lbl" text-anchor="end">1</text><path d="M944,250 L1110,250" class="line"/><text x="1027.0" y="228" class="lbl" text-anchor="middle">«TCP/IP»</text><text x="1027.0" y="242" class="lbl" text-anchor="middle">SQL via pg, port 5432</text><text x="952" y="266" class="lbl" text-anchor="start">1</text><text x="1104" y="266" class="lbl" text-anchor="end">1</text><path d="M30,570 L1400,570 L1410,580 L1410,620 L30,620 Z" class="note"/><text x="42" y="590" class="small" text-anchor="start">In the demonstration all three nodes run on one Windows 11 laptop (localhost). Because the server address, port and database</text><text x="42" y="607" class="small" text-anchor="start">credentials are read from .env, the nodes can be deployed on separate machines without changing the source code.</text></svg>
+</section>
+
+<h3>3.1 Explanation</h3>
+<ul>
+<li><b>Client PC</b> &ndash; the web browser runs the test interface (<code>index.html</code>, <code>app.js</code>, <code>style.css</code>),
+which sends HTTP requests with <code>fetch()</code>. The curl script and the <code>.http</code> file are other clients of the same API.</li>
+<li><b>Application Server</b> &ndash; the Node.js runtime executes the Express application. It listens on port 3000, serves the
+static frontend files and handles the REST API under <code>/api</code>. Configuration (port and database settings) comes from <code>.env</code>.</li>
+<li><b>Database Server</b> &ndash; PostgreSQL stores the data in the <code>ecommerce_db</code> database with five tables.</li>
+<li><b>Communication paths</b> &ndash; Browser &harr; Node.js uses HTTP with JSON bodies; Node.js &harr; PostgreSQL uses TCP/IP on port 5432
+through the <code>pg</code> driver and a connection pool. Many clients (1..*) can use one service.</li>
+</ul>
+
+<section class="wide">
+<h2>4. Database Design (ER Diagram)</h2>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="640" viewBox="0 0 1400 640"><style>
+text{font-family:Arial,Helvetica,sans-serif;fill:#111827}
+.node{fill:#eef2ff;stroke:#1f2937;stroke-width:1.4}
+.node3d{fill:#dbe3fb;stroke:#1f2937;stroke-width:1.4}
+.env{fill:#ffffff;stroke:#1f2937;stroke-width:1.2}
+.env3d{fill:#e5e7eb;stroke:#1f2937;stroke-width:1.2}
+.art{fill:#fffbeb;stroke:#1f2937;stroke-width:1.1}
+.db{fill:#ecfdf5;stroke:#1f2937;stroke-width:1.2}
+.line{fill:none;stroke:#1f2937;stroke-width:1.5}
+.dash{fill:none;stroke:#6b7280;stroke-width:1.2;stroke-dasharray:5 4}
+.stereo{font-size:11px;fill:#374151}
+.title{font-size:14px;font-weight:bold}
+.small{font-size:11.5px}
+.mono{font-family:Consolas,'Courier New',monospace;font-size:11.5px}
+.lbl{font-size:12px;fill:#1d4ed8}
+.note{fill:#fefce8;stroke:#a16207;stroke-width:1}
+.ehead{fill:#1e3a8a;stroke:#1f2937;stroke-width:1.4}
+.ebox{fill:#ffffff;stroke:#1f2937;stroke-width:1.4}
+.ehtext{font-size:14px;font-weight:bold;fill:#ffffff}
+.key{font-size:11px;font-weight:bold;fill:#b45309}
+.col{font-size:12.5px}
+.type{font-size:12px;fill:#4b5563}
+.rowline{stroke:#e5e7eb;stroke-width:1}
+.circ{fill:#ffffff;stroke:#1f2937;stroke-width:1.5}
+</style><rect width="100%" height="100%" fill="#ffffff"/><text x="20" y="30" class="title" text-anchor="start">Entity-Relationship Diagram — ecommerce_db (PostgreSQL)</text><rect x="40" y="70" width="320" height="182" class="ebox"/><rect x="40" y="70" width="320" height="32" class="ehead"/><text x="200.0" y="91" class="ehtext" text-anchor="middle">customers</text><text x="50" y="119" class="key" text-anchor="start">PK</text><text x="98" y="119" class="col" text-anchor="start">id</text><text x="350" y="119" class="type" text-anchor="end">SERIAL</text><line x1="40" y1="126" x2="360" y2="126" class="rowline"/><text x="50" y="143" class="key" text-anchor="start"></text><text x="98" y="143" class="col" text-anchor="start">name</text><text x="350" y="143" class="type" text-anchor="end">VARCHAR(100) NOT NULL</text><line x1="40" y1="150" x2="360" y2="150" class="rowline"/><text x="50" y="167" class="key" text-anchor="start">UQ</text><text x="98" y="167" class="col" text-anchor="start">email</text><text x="350" y="167" class="type" text-anchor="end">VARCHAR(150) NOT NULL</text><line x1="40" y1="174" x2="360" y2="174" class="rowline"/><text x="50" y="191" class="key" text-anchor="start"></text><text x="98" y="191" class="col" text-anchor="start">phone</text><text x="350" y="191" class="type" text-anchor="end">VARCHAR(30)</text><line x1="40" y1="198" x2="360" y2="198" class="rowline"/><text x="50" y="215" class="key" text-anchor="start"></text><text x="98" y="215" class="col" text-anchor="start">address</text><text x="350" y="215" class="type" text-anchor="end">VARCHAR(255)</text><line x1="40" y1="222" x2="360" y2="222" class="rowline"/><text x="50" y="239" class="key" text-anchor="start"></text><text x="98" y="239" class="col" text-anchor="start">created_at</text><text x="350" y="239" class="type" text-anchor="end">TIMESTAMP</text><rect x="540" y="70" width="320" height="182" class="ebox"/><rect x="540" y="70" width="320" height="32" class="ehead"/><text x="700.0" y="91" class="ehtext" text-anchor="middle">orders</text><text x="550" y="119" class="key" text-anchor="start">PK</text><text x="598" y="119" class="col" text-anchor="start">id</text><text x="850" y="119" class="type" text-anchor="end">SERIAL</text><line x1="540" y1="126" x2="860" y2="126" class="rowline"/><text x="550" y="143" class="key" text-anchor="start">FK</text><text x="598" y="143" class="col" text-anchor="start">customer_id</text><text x="850" y="143" class="type" text-anchor="end">INTEGER NOT NULL</text><line x1="540" y1="150" x2="860" y2="150" class="rowline"/><text x="550" y="167" class="key" text-anchor="start">FK</text><text x="598" y="167" class="col" text-anchor="start">employee_id</text><text x="850" y="167" class="type" text-anchor="end">INTEGER NULL</text><line x1="540" y1="174" x2="860" y2="174" class="rowline"/><text x="550" y="191" class="key" text-anchor="start"></text><text x="598" y="191" class="col" text-anchor="start">order_date</text><text x="850" y="191" class="type" text-anchor="end">TIMESTAMP</text><line x1="540" y1="198" x2="860" y2="198" class="rowline"/><text x="550" y="215" class="key" text-anchor="start"></text><text x="598" y="215" class="col" text-anchor="start">status</text><text x="850" y="215" class="type" text-anchor="end">VARCHAR(20) CHECK</text><line x1="540" y1="222" x2="860" y2="222" class="rowline"/><text x="550" y="239" class="key" text-anchor="start"></text><text x="598" y="239" class="col" text-anchor="start">total_amount</text><text x="850" y="239" class="type" text-anchor="end">NUMERIC(12,2)</text><rect x="1040" y="70" width="320" height="182" class="ebox"/><rect x="1040" y="70" width="320" height="32" class="ehead"/><text x="1200.0" y="91" class="ehtext" text-anchor="middle">employees</text><text x="1050" y="119" class="key" text-anchor="start">PK</text><text x="1098" y="119" class="col" text-anchor="start">id</text><text x="1350" y="119" class="type" text-anchor="end">SERIAL</text><line x1="1040" y1="126" x2="1360" y2="126" class="rowline"/><text x="1050" y="143" class="key" text-anchor="start"></text><text x="1098" y="143" class="col" text-anchor="start">name</text><text x="1350" y="143" class="type" text-anchor="end">VARCHAR(100) NOT NULL</text><line x1="1040" y1="150" x2="1360" y2="150" class="rowline"/><text x="1050" y="167" class="key" text-anchor="start">UQ</text><text x="1098" y="167" class="col" text-anchor="start">email</text><text x="1350" y="167" class="type" text-anchor="end">VARCHAR(150) NOT NULL</text><line x1="1040" y1="174" x2="1360" y2="174" class="rowline"/><text x="1050" y="191" class="key" text-anchor="start"></text><text x="1098" y="191" class="col" text-anchor="start">role</text><text x="1350" y="191" class="type" text-anchor="end">VARCHAR(20) CHECK</text><line x1="1040" y1="198" x2="1360" y2="198" class="rowline"/><text x="1050" y="215" class="key" text-anchor="start"></text><text x="1098" y="215" class="col" text-anchor="start">salary</text><text x="1350" y="215" class="type" text-anchor="end">NUMERIC(12,2)</text><line x1="1040" y1="222" x2="1360" y2="222" class="rowline"/><text x="1050" y="239" class="key" text-anchor="start"></text><text x="1098" y="239" class="col" text-anchor="start">hired_at</text><text x="1350" y="239" class="type" text-anchor="end">DATE</text><rect x="540" y="370" width="320" height="134" class="ebox"/><rect x="540" y="370" width="320" height="32" class="ehead"/><text x="700.0" y="391" class="ehtext" text-anchor="middle">order_items</text><text x="550" y="419" class="key" text-anchor="start">PK,FK</text><text x="598" y="419" class="col" text-anchor="start">order_id</text><text x="850" y="419" class="type" text-anchor="end">INTEGER</text><line x1="540" y1="426" x2="860" y2="426" class="rowline"/><text x="550" y="443" class="key" text-anchor="start">PK,FK</text><text x="598" y="443" class="col" text-anchor="start">product_id</text><text x="850" y="443" class="type" text-anchor="end">INTEGER</text><line x1="540" y1="450" x2="860" y2="450" class="rowline"/><text x="550" y="467" class="key" text-anchor="start"></text><text x="598" y="467" class="col" text-anchor="start">quantity</text><text x="850" y="467" class="type" text-anchor="end">INTEGER &gt; 0</text><line x1="540" y1="474" x2="860" y2="474" class="rowline"/><text x="550" y="491" class="key" text-anchor="start"></text><text x="598" y="491" class="col" text-anchor="start">unit_price</text><text x="850" y="491" class="type" text-anchor="end">NUMERIC(12,2)</text><rect x="1040" y="370" width="320" height="182" class="ebox"/><rect x="1040" y="370" width="320" height="32" class="ehead"/><text x="1200.0" y="391" class="ehtext" text-anchor="middle">products</text><text x="1050" y="419" class="key" text-anchor="start">PK</text><text x="1098" y="419" class="col" text-anchor="start">id</text><text x="1350" y="419" class="type" text-anchor="end">SERIAL</text><line x1="1040" y1="426" x2="1360" y2="426" class="rowline"/><text x="1050" y="443" class="key" text-anchor="start"></text><text x="1098" y="443" class="col" text-anchor="start">name</text><text x="1350" y="443" class="type" text-anchor="end">VARCHAR(150) NOT NULL</text><line x1="1040" y1="450" x2="1360" y2="450" class="rowline"/><text x="1050" y="467" class="key" text-anchor="start"></text><text x="1098" y="467" class="col" text-anchor="start">category</text><text x="1350" y="467" class="type" text-anchor="end">VARCHAR(20) CHECK</text><line x1="1040" y1="474" x2="1360" y2="474" class="rowline"/><text x="1050" y="491" class="key" text-anchor="start"></text><text x="1098" y="491" class="col" text-anchor="start">price</text><text x="1350" y="491" class="type" text-anchor="end">NUMERIC(12,2) &gt;= 0</text><line x1="1040" y1="498" x2="1360" y2="498" class="rowline"/><text x="1050" y="515" class="key" text-anchor="start"></text><text x="1098" y="515" class="col" text-anchor="start">stock_quantity</text><text x="1350" y="515" class="type" text-anchor="end">INTEGER &gt;= 0</text><line x1="1040" y1="522" x2="1360" y2="522" class="rowline"/><text x="1050" y="539" class="key" text-anchor="start"></text><text x="1098" y="539" class="col" text-anchor="start">description</text><text x="1350" y="539" class="type" text-anchor="end">TEXT</text><line x1="360" y1="138" x2="540" y2="138" class="line"/><line x1="370" y1="146" x2="370" y2="130" class="line"/><line x1="378" y1="146" x2="378" y2="130" class="line"/><line x1="524" y1="138" x2="540" y2="147" class="line"/><line x1="524" y1="138" x2="540" y2="138" class="line"/><line x1="524" y1="138" x2="540" y2="129" class="line"/><circle cx="514" cy="138" r="5.5" class="circ"/><text x="450.0" y="128" class="lbl" text-anchor="middle">places</text><text x="450.0" y="158" class="stereo" text-anchor="middle">ON DELETE RESTRICT</text><line x1="860" y1="162" x2="1040" y2="162" class="line"/><line x1="1030" y1="154" x2="1030" y2="170" class="line"/><circle cx="1015" cy="162" r="5.5" class="circ"/><line x1="876" y1="162" x2="860" y2="153" class="line"/><line x1="876" y1="162" x2="860" y2="162" class="line"/><line x1="876" y1="162" x2="860" y2="171" class="line"/><circle cx="886" cy="162" r="5.5" class="circ"/><text x="950.0" y="152" class="lbl" text-anchor="middle">handles</text><text x="950.0" y="182" class="stereo" text-anchor="middle">ON DELETE SET NULL</text><line x1="630" y1="252" x2="630" y2="370" class="line"/><line x1="622" y1="262" x2="638" y2="262" class="line"/><line x1="622" y1="270" x2="638" y2="270" class="line"/><line x1="630" y1="354" x2="621" y2="370" class="line"/><line x1="630" y1="354" x2="630" y2="370" class="line"/><line x1="630" y1="354" x2="639" y2="370" class="line"/><line x1="638" y1="348" x2="622" y2="348" class="line"/><text x="642" y="307.0" class="lbl" text-anchor="start">contains</text><text x="642" y="323.0" class="stereo" text-anchor="start">ON DELETE CASCADE</text><line x1="860" y1="438" x2="1040" y2="438" class="line"/><line x1="1030" y1="430" x2="1030" y2="446" class="line"/><line x1="1022" y1="430" x2="1022" y2="446" class="line"/><line x1="876" y1="438" x2="860" y2="429" class="line"/><line x1="876" y1="438" x2="860" y2="438" class="line"/><line x1="876" y1="438" x2="860" y2="447" class="line"/><circle cx="886" cy="438" r="5.5" class="circ"/><text x="950.0" y="428" class="lbl" text-anchor="middle">appears in</text><text x="950.0" y="458" class="stereo" text-anchor="middle">ON DELETE RESTRICT</text><rect x="40" y="400" width="300" height="190" class="note"/><text x="52" y="422" class="title" text-anchor="start">Crow&#x27;s foot notation</text><line x1="60" y1="450" x2="120" y2="450" class="line"/><line x1="110" y1="442" x2="110" y2="458" class="line"/><line x1="102" y1="442" x2="102" y2="458" class="line"/><text x="140" y="454" class="small" text-anchor="start">exactly one</text><line x1="60" y1="478" x2="120" y2="478" class="line"/><line x1="110" y1="470" x2="110" y2="486" class="line"/><circle cx="95" cy="478" r="5.5" class="circ"/><text x="140" y="482" class="small" text-anchor="start">zero or one</text><line x1="60" y1="506" x2="120" y2="506" class="line"/><line x1="104" y1="506" x2="120" y2="515" class="line"/><line x1="104" y1="506" x2="120" y2="506" class="line"/><line x1="104" y1="506" x2="120" y2="497" class="line"/><line x1="98" y1="498" x2="98" y2="514" class="line"/><text x="140" y="510" class="small" text-anchor="start">one or many</text><line x1="60" y1="534" x2="120" y2="534" class="line"/><line x1="104" y1="534" x2="120" y2="543" class="line"/><line x1="104" y1="534" x2="120" y2="534" class="line"/><line x1="104" y1="534" x2="120" y2="525" class="line"/><circle cx="94" cy="534" r="5.5" class="circ"/><text x="140" y="538" class="small" text-anchor="start">zero or many</text><text x="52" y="572" class="stereo" text-anchor="start">PK primary key · FK foreign key · UQ unique</text></svg>
+</section>
+
+<h3>4.1 Why PostgreSQL</h3>
+<p>The data is strongly related (an order references a customer, an employee and several products), so a relational
+database fits well. PostgreSQL enforces these relationships with foreign keys and supports <b>transactions</b> and
+<b>row locking</b>, which are needed to place orders safely when stock is limited.</p>
+
+<h3>4.2 Relationships</h3>
+<table>
+<tr><th>Relationship</th><th>Cardinality</th><th>Implementation</th><th>On delete</th></tr>
+<tr><td>Customer places Order</td><td>1 : 0..*</td><td><code>orders.customer_id</code> NOT NULL FK</td><td>RESTRICT &ndash; order history is protected</td></tr>
+<tr><td>Employee handles Order</td><td>0..1 : 0..*</td><td><code>orders.employee_id</code> nullable FK</td><td>SET NULL &ndash; the order stays</td></tr>
+<tr><td>Order contains Order item</td><td>1 : 1..*</td><td><code>order_items.order_id</code> FK, part of PK</td><td>CASCADE &ndash; items belong to the order</td></tr>
+<tr><td>Product appears in Order item</td><td>1 : 0..*</td><td><code>order_items.product_id</code> FK, part of PK</td><td>RESTRICT &ndash; sold products cannot vanish</td></tr>
+</table>
+<p>Orders and products have a <b>many-to-many</b> relationship (one order has many products and one product is in many
+orders). It is resolved with the junction table <code>order_items</code>, whose composite primary key
+<code>(order_id, product_id)</code> prevents the same product from appearing twice in one order. The table also stores the
+<code>quantity</code> and the <code>unit_price</code> at the moment of purchase, so later price changes do not change old orders.</p>
+
+<h2 class="newpage">5. API Endpoints</h2>
+<p>Base URL: <code>http://localhost:3000</code>. Bodies are JSON (<code>Content-Type: application/json</code>); <code>?</code> marks an optional field.</p>
+<table class="endpoints"><tr><th>Method</th><th>URL</th><th>Request body (JSON)</th><th>Status codes</th><th>Description</th></tr><tr class="group"><td colspan="5">General</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/health</code></td><td>-</td><td>200</td><td>Checks that the service is running.</td></tr><tr class="group"><td colspan="5">Customers</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/customers</code></td><td>-</td><td>200</td><td>List all customers.</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/customers/:id</code></td><td>-</td><td>200 / 404</td><td>View one customer.</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/customers/:id/orders</code></td><td>-</td><td>200 / 404</td><td>Orders of one customer.</td></tr><tr><td><span class="m POST">POST</span></td><td><code>/api/customers</code></td><td>name, email, phone?, address?</td><td>201 / 400 / 409</td><td>Add a customer (email must be unique).</td></tr><tr><td><span class="m PUT">PUT</span></td><td><code>/api/customers/:id</code></td><td>name, email, phone?, address?</td><td>200 / 400 / 404 / 409</td><td>Update a customer.</td></tr><tr><td><span class="m DELETE">DELETE</span></td><td><code>/api/customers/:id</code></td><td>-</td><td>204 / 404 / 409</td><td>Delete a customer; 409 if the customer has orders.</td></tr><tr class="group"><td colspan="5">Employees</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/employees?role=</code></td><td>-</td><td>200 / 400</td><td>List employees, optional role filter.</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/employees/roles</code></td><td>-</td><td>200</td><td>Allowed roles: manager, sales, warehouse, support.</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/employees/:id</code></td><td>-</td><td>200 / 404</td><td>View one employee.</td></tr><tr><td><span class="m POST">POST</span></td><td><code>/api/employees</code></td><td>name, email, role, salary</td><td>201 / 400 / 409</td><td>Add an employee.</td></tr><tr><td><span class="m PUT">PUT</span></td><td><code>/api/employees/:id</code></td><td>name, email, role, salary</td><td>200 / 400 / 404 / 409</td><td>Update an employee.</td></tr><tr><td><span class="m PATCH">PATCH</span></td><td><code>/api/employees/:id/role</code></td><td>role</td><td>200 / 400 / 404</td><td>Change only the role.</td></tr><tr><td><span class="m DELETE">DELETE</span></td><td><code>/api/employees/:id</code></td><td>-</td><td>204 / 404</td><td>Delete; their orders keep employee_id = NULL.</td></tr><tr class="group"><td colspan="5">Products</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/products?category=</code></td><td>-</td><td>200 / 400</td><td>List products, optional category filter.</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/products/:id</code></td><td>-</td><td>200 / 404</td><td>View one product.</td></tr><tr><td><span class="m POST">POST</span></td><td><code>/api/products</code></td><td>name, category, price, stockQuantity, description?</td><td>201 / 400</td><td>Add a product.</td></tr><tr><td><span class="m PUT">PUT</span></td><td><code>/api/products/:id</code></td><td>same as POST</td><td>200 / 400 / 404</td><td>Update a product.</td></tr><tr><td><span class="m PATCH">PATCH</span></td><td><code>/api/products/:id/stock</code></td><td>change (e.g. 10 or -2)</td><td>200 / 400 / 404 / 409</td><td>Update inventory; 409 if stock would go below 0.</td></tr><tr><td><span class="m DELETE">DELETE</span></td><td><code>/api/products/:id</code></td><td>-</td><td>204 / 404 / 409</td><td>Remove a product; 409 if it appears in an order.</td></tr><tr class="group"><td colspan="5">Orders</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/orders?customerId=</code></td><td>-</td><td>200 / 400</td><td>List orders (with customer and employee names).</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/orders/:id</code></td><td>-</td><td>200 / 404</td><td>Order details with items and line totals.</td></tr><tr><td><span class="m GET">GET</span></td><td><code>/api/orders/:id/total</code></td><td>-</td><td>200 / 404</td><td>Recalculate the total from the order items with SQL SUM.</td></tr><tr><td><span class="m POST">POST</span></td><td><code>/api/orders</code></td><td>customerId, employeeId?, items[{productId, quantity}]</td><td>201 / 400 / 404 / 409</td><td>Place an order: checks stock, saves order + items, reduces stock in one transaction.</td></tr><tr><td><span class="m PATCH">PATCH</span></td><td><code>/api/orders/:id/status</code></td><td>status (pending / shipped / delivered)</td><td>200 / 400 / 404 / 409</td><td>Change the order status.</td></tr><tr><td><span class="m POST">POST</span></td><td><code>/api/orders/:id/cancel</code></td><td>-</td><td>200 / 404 / 409</td><td>Cancel the order and return items to stock.</td></tr></table>
+
+<h3>5.1 HTTP status codes used</h3>
+<table>
+<tr><th>Code</th><th>Meaning in this service</th></tr>
+<tr><td>200 OK</td><td>Successful read or update; the body contains the record(s).</td></tr>
+<tr><td>201 Created</td><td>Record created; the <code>Location</code> header contains its URL.</td></tr>
+<tr><td>204 No Content</td><td>Record deleted; no body.</td></tr>
+<tr><td>400 Bad Request</td><td>Invalid JSON, missing/invalid fields, invalid id or a value breaking a CHECK rule.</td></tr>
+<tr><td>404 Not Found</td><td>The record (or route) does not exist.</td></tr>
+<tr><td>409 Conflict</td><td>Duplicate email, not enough stock, deleting a record that other records use, cancelling a closed order.</td></tr>
+<tr><td>500 Internal Server Error</td><td>Unexpected error (logged on the server, details not sent to the client).</td></tr>
+</table>
+
+<h3>5.2 Example: placing an order</h3>
+<pre>POST /api/orders
+Content-Type: application/json
+
+{ "customerId": 2, "employeeId": 2,
+  "items": [ { "productId": 5, "quantity": 2 }, { "productId": 2, "quantity": 1 } ] }</pre>
+<p>Response <b>201 Created</b>, header <code>Location: /api/orders/2</code>. The server calculates the total from the database
+prices (2 &times; 18 000 + 1 &times; 15 000 = 51 000):</p>
+<pre>{
+  &quot;id&quot;: 2,
+  &quot;customer_id&quot;: 2,
+  &quot;employee_id&quot;: 2,
+  &quot;order_date&quot;: &quot;2026-12-03T14:05:58.170Z&quot;,
+  &quot;status&quot;: &quot;pending&quot;,
+  &quot;total_amount&quot;: 51000,
+  &quot;customer_name&quot;: &quot;Daniyar Seitkali&quot;,
+  &quot;customer_email&quot;: &quot;daniyar@mail.kz&quot;,
+  &quot;employee_name&quot;: &quot;Saule Omarova&quot;,
+  &quot;items&quot;: [
+    {
+      &quot;product_id&quot;: 2,
+      &quot;product_name&quot;: &quot;Head First Java&quot;,
+      &quot;quantity&quot;: 1,
+      &quot;unit_price&quot;: 15000,
+      &quot;line_total&quot;: 15000
+    },
+    {
+      &quot;product_id&quot;: 5,
+      &quot;product_name&quot;: &quot;Hoodie&quot;,
+      &quot;quantity&quot;: 2,
+      &quot;unit_price&quot;: 18000,
+      &quot;line_total&quot;: 36000
+    }
+  ]
+}</pre>
+
+<h2>6. Design and Implementation Notes</h2>
+<h3>6.1 Project structure</h3>
+<pre>ecommerce-web-service/
+├── db/schema.sql, seed.sql        tables, constraints and sample data
+├── scripts/init-db.js             creates the database and runs the SQL files
+├── src/
+│   ├── server.js                  loads .env, checks DB connection, starts HTTP server
+│   ├── app.js                     Express app: JSON parser, static files, routes, error handlers
+│   ├── db.js                      PostgreSQL connection pool
+│   ├── routes/                    customers.js, employees.js, products.js, orders.js
+│   ├── middleware/errorHandler.js converts errors to JSON responses with status codes
+│   └── utils/validation.js        input validation helpers + HttpError class
+├── public/                        test frontend (index.html, app.js, style.css)
+└── tests/                         api-test.sh (curl), api.http (HTTP client)</pre>
+<p><code>app.js</code> (the Express application) is separate from <code>server.js</code> (starting it), so the configuration of the
+application is in one place and starting/stopping is in another. Each resource has its own <b>router</b> mounted under
+<code>/api/&lt;resource&gt;</code>.</p>
+
+<h3>6.2 Request flow</h3>
+<p>Request &rarr; <code>express.json()</code> parses the body &rarr; the matching route handler validates the input with the helpers in
+<code>validation.js</code> &rarr; it runs a SQL query through the pool &rarr; it sends a JSON response with a status code. If anything
+throws (a validation <code>HttpError</code>, a PostgreSQL error, invalid JSON), Express&nbsp;5 automatically passes the error from the
+<code>async</code> handler to <code>errorHandler</code>, which chooses the status code. PostgreSQL error codes are mapped:
+<code>23505</code> unique violation &rarr; 409, <code>23001</code>/<code>23503</code> foreign key / restrict &rarr; 409,
+<code>23514</code> check violation &rarr; 400. Unknown routes return 404 from the <code>notFound</code> middleware.</p>
+
+<h3>6.3 Database access</h3>
+<ul>
+<li><b>Connection pool</b> (<code>pg.Pool</code>): a few connections are opened once and reused by all requests, which is much faster than connecting on every request.</li>
+<li><b>Parameterised queries</b>: values are passed as <code>$1, $2, ...</code> separately from the SQL text, so user input can never change the SQL command (protection against SQL injection).</li>
+<li><b>RETURNING *</b> lets INSERT/UPDATE return the saved row in the same query, so the client gets the stored data (with id and defaults).</li>
+<li><b>Type parsers</b>: <code>NUMERIC</code> values are returned as JavaScript numbers, and <code>DATE</code> values as <code>YYYY-MM-DD</code> strings to avoid time-zone shifts.</li>
+</ul>
+
+<h3>6.4 Placing an order safely (transaction)</h3>
+<p><code>POST /api/orders</code> performs several steps that must succeed or fail together, so it takes <b>one</b> client from the pool and runs:</p>
+<ol>
+<li><code>BEGIN</code>; check that the customer (and employee, if given) exist &rarr; otherwise 404.</li>
+<li>For every product: <code>SELECT ... FOR UPDATE</code> locks the product row, then the stock is checked &rarr; otherwise 409.
+Products are locked in id order so that two concurrent orders cannot deadlock.</li>
+<li>The total is calculated from the <b>database prices</b> (the client cannot choose a price), the order row is inserted, then each
+<code>order_items</code> row is inserted and the product stock is reduced.</li>
+<li><code>COMMIT</code>. On any error <code>ROLLBACK</code> undoes everything, and <code>finally</code> always releases the client back to the pool.</li>
+</ol>
+<p>Because of the row lock, two customers cannot both buy the last item. Duplicate products in the request are merged into one line.
+Cancelling an order uses a transaction in the same way to return all quantities to stock.</p>
+
+<h3>6.5 Inventory updates</h3>
+<p><code>PATCH /api/products/:id/stock</code> uses a single statement:
+<code>UPDATE products SET stock_quantity = stock_quantity + $1 WHERE id = $2 AND stock_quantity + $1 &gt;= 0</code>.
+The check and the update happen atomically in the database, so the stock can never become negative. If no row was updated, the
+handler checks whether the product exists to answer 404 or 409.</p>
+
+<h3>6.6 Validation in two layers</h3>
+<p>The API validates input first (<code>validation.js</code>) to return clear messages such as <i>"email must be a valid email address"</i>.
+The database constraints (<code>NOT NULL</code>, <code>UNIQUE</code>, <code>CHECK</code>, foreign keys) are a second safety layer, which also
+protects the data if it is changed by another program.</p>
+
+<h3>6.7 Design decisions</h3>
+<ul>
+<li><b>PUT vs PATCH</b>: PUT replaces all editable fields of a record; PATCH is used for partial changes with their own rules (role, stock, status).</li>
+<li><b>Cancel instead of delete for orders</b>: orders are business records, so they are cancelled (<code>POST /:id/cancel</code>) and stock is restored, but the history is kept.</li>
+<li><b>Configuration in .env</b>: the database password is not in the source code; <code>.env.example</code> documents the settings.</li>
+<li><b>No ORM</b>: SQL is written directly with <code>pg</code>, which keeps every database operation visible and easy to explain.</li>
+</ul>
+
+<h2 class="newpage">7. Frontend for Testing</h2>
+<p>Express serves <code>public/</code> at <code>http://localhost:3000/</code>. The page is written in plain HTML, CSS and JavaScript.
+Every action calls the API with <code>fetch()</code>, and the <b>"Last API call"</b> panel shows the method, URL, status code and the
+JSON response, so the page also works as an API test tool. User data is HTML-escaped before it is shown, to prevent script injection.</p>
+<img class="shot" src="screenshots/products.png">
+<p class="caption">Products tab: add/edit form, category filter, inventory update and delete buttons.</p>
+<img class="shot" src="screenshots/place-order.png">
+<p class="caption">Place Order tab: choose a customer, optional employee and products; the total preview is recalculated on the server.</p>
+<img class="shot" src="screenshots/orders.png">
+<p class="caption">Orders tab: list of orders, details with items, status change, cancel and total recalculation.</p>
+
+<h2 class="newpage">8. REST API Testing</h2>
+<p>Three ways of testing were used:</p>
+<ul>
+<li><b>curl</b> &ndash; <code>tests/api-test.sh</code> sends 42 requests that cover every endpoint, including error cases
+(invalid input, duplicates, missing records, insufficient stock, deleting referenced records). Each request is checked against the
+expected status code. Run with <code>npm run test:api</code> on a freshly initialised database.</li>
+<li><b>HTTP client</b> &ndash; <code>tests/api.http</code> contains ready requests for the IntelliJ HTTP Client / VS Code REST Client.</li>
+<li><b>Browser interface</b> &ndash; manual testing through the frontend (section 7).</li>
+</ul>
+<p>Result of the curl test run (all <b>42 tests passed</b>; long responses are shortened to 400 characters):</p>
+<pre>== Customers ==
+[PASS] List customers
+  &gt; GET /api/customers 
+  &lt; 200 [{&quot;id&quot;:1,&quot;name&quot;:&quot;Aida Nurlanova&quot;,&quot;email&quot;:&quot;aida@mail.kz&quot;,&quot;phone&quot;:&quot;+7 701 111 2233&quot;,&quot;address&quot;:&quot;Almaty, Abay Ave 10&quot;,&quot;created_at&quot;:&quot;2026-12-03T14:03:22.411Z&quot;},{&quot;id&quot;:2,&quot;name&quot;:&quot;Daniyar Seitkali&quot;,&quot;email&quot;:&quot;daniyar@mail.kz&quot;,&quot;phone&quot;:&quot;+7 702 444 5566&quot;,&quot;address&quot;:&quot;Astana, Mangilik El 5&quot;,&quot;created_at&quot;:&quot;2026-12-03T14:03:22.411Z&quot;},{&quot;id&quot;:3,&quot;name&quot;:&quot;Dana Akhmetova&quot;,&quot;email&quot;:&quot;dana@mail.kz&quot;,&quot;phone&quot;:&quot;+7 705 777 8899&quot;,&quot;ad
+
+[PASS] Get customer 1
+  &gt; GET /api/customers/1 
+  &lt; 200 {&quot;id&quot;:1,&quot;name&quot;:&quot;Aida Nurlanova&quot;,&quot;email&quot;:&quot;aida@mail.kz&quot;,&quot;phone&quot;:&quot;+7 701 111 2233&quot;,&quot;address&quot;:&quot;Almaty, Abay Ave 10&quot;,&quot;created_at&quot;:&quot;2026-12-03T14:03:22.411Z&quot;}
+
+[PASS] Create customer
+  &gt; POST /api/customers  {&quot;name&quot;:&quot;Test User&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;,&quot;phone&quot;:&quot;+7 700 000 0000&quot;,&quot;address&quot;:&quot;Almaty&quot;}
+  &lt; 201 {&quot;id&quot;:4,&quot;name&quot;:&quot;Test User&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;,&quot;phone&quot;:&quot;+7 700 000 0000&quot;,&quot;address&quot;:&quot;Almaty&quot;,&quot;created_at&quot;:&quot;2026-12-03T14:03:22.870Z&quot;}
+
+[PASS] Reject duplicate email
+  &gt; POST /api/customers  {&quot;name&quot;:&quot;Copy&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;}
+  &lt; 409 {&quot;error&quot;:&quot;A record with this value already exists&quot;,&quot;detail&quot;:&quot;Key (email)=(test@mail.kz) already exists.&quot;}
+
+[PASS] Reject missing name
+  &gt; POST /api/customers  {&quot;email&quot;:&quot;noname@mail.kz&quot;}
+  &lt; 400 {&quot;error&quot;:&quot;name is required&quot;}
+
+[PASS] Reject invalid email
+  &gt; POST /api/customers  {&quot;name&quot;:&quot;Bad&quot;,&quot;email&quot;:&quot;not-an-email&quot;}
+  &lt; 400 {&quot;error&quot;:&quot;email must be a valid email address&quot;}
+
+[PASS] Update customer 4
+  &gt; PUT /api/customers/4  {&quot;name&quot;:&quot;Test User Updated&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;,&quot;address&quot;:&quot;Astana&quot;}
+  &lt; 200 {&quot;id&quot;:4,&quot;name&quot;:&quot;Test User Updated&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;,&quot;phone&quot;:null,&quot;address&quot;:&quot;Astana&quot;,&quot;created_at&quot;:&quot;2026-12-03T14:03:22.870Z&quot;}
+
+[PASS] Unknown customer
+  &gt; GET /api/customers/999 
+  &lt; 404 {&quot;error&quot;:&quot;Customer 999 not found&quot;}
+
+[PASS] Invalid id
+  &gt; GET /api/customers/abc 
+  &lt; 400 {&quot;error&quot;:&quot;id must be a positive integer&quot;}
+
+[PASS] Orders of customer 1
+  &gt; GET /api/customers/1/orders 
+  &lt; 200 [{&quot;id&quot;:1,&quot;customer_id&quot;:1,&quot;employee_id&quot;:2,&quot;order_date&quot;:&quot;2026-12-03T14:03:22.411Z&quot;,&quot;status&quot;:&quot;delivered&quot;,&quot;total_amount&quot;:30300}]
+
+[PASS] Delete customer 4
+  &gt; DELETE /api/customers/4 
+  &lt; 204 
+
+[PASS] Refuse deleting customer with orders
+  &gt; DELETE /api/customers/1 
+  &lt; 409 {&quot;error&quot;:&quot;Record cannot be deleted because other records use it&quot;,&quot;detail&quot;:&quot;Key (id)=(1) is referenced from table \&quot;orders\&quot;.&quot;}
+
+== Employees ==
+[PASS] List employees
+  &gt; GET /api/employees 
+  &lt; 200 [{&quot;id&quot;:1,&quot;name&quot;:&quot;Arman Bekov&quot;,&quot;email&quot;:&quot;arman@shop.kz&quot;,&quot;role&quot;:&quot;manager&quot;,&quot;salary&quot;:650000,&quot;hired_at&quot;:&quot;2024-02-01&quot;},{&quot;id&quot;:2,&quot;name&quot;:&quot;Saule Omarova&quot;,&quot;email&quot;:&quot;saule@shop.kz&quot;,&quot;role&quot;:&quot;sales&quot;,&quot;salary&quot;:380000,&quot;hired_at&quot;:&quot;2025-03-15&quot;},{&quot;id&quot;:3,&quot;name&quot;:&quot;Timur Zhanov&quot;,&quot;email&quot;:&quot;timur@shop.kz&quot;,&quot;role&quot;:&quot;warehouse&quot;,&quot;salary&quot;:300000,&quot;hired_at&quot;:&quot;2025-09-01&quot;}]
+
+[PASS] Filter employees by role
+  &gt; GET /api/employees?role=sales 
+  &lt; 200 [{&quot;id&quot;:2,&quot;name&quot;:&quot;Saule Omarova&quot;,&quot;email&quot;:&quot;saule@shop.kz&quot;,&quot;role&quot;:&quot;sales&quot;,&quot;salary&quot;:380000,&quot;hired_at&quot;:&quot;2025-03-15&quot;}]
+
+[PASS] Create employee
+  &gt; POST /api/employees  {&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;support&quot;,&quot;salary&quot;:320000}
+  &lt; 201 {&quot;id&quot;:4,&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;support&quot;,&quot;salary&quot;:320000,&quot;hired_at&quot;:&quot;2026-12-03&quot;}
+
+[PASS] Reject unknown role
+  &gt; POST /api/employees  {&quot;name&quot;:&quot;X&quot;,&quot;email&quot;:&quot;x@shop.kz&quot;,&quot;role&quot;:&quot;boss&quot;,&quot;salary&quot;:1}
+  &lt; 400 {&quot;error&quot;:&quot;role must be one of: manager, sales, warehouse, support&quot;}
+
+[PASS] Change role of employee 4
+  &gt; PATCH /api/employees/4/role  {&quot;role&quot;:&quot;sales&quot;}
+  &lt; 200 {&quot;id&quot;:4,&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;sales&quot;,&quot;salary&quot;:320000,&quot;hired_at&quot;:&quot;2026-12-03&quot;}
+
+[PASS] Update employee 4
+  &gt; PUT /api/employees/4  {&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;manager&quot;,&quot;salary&quot;:400000}
+  &lt; 200 {&quot;id&quot;:4,&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;manager&quot;,&quot;salary&quot;:400000,&quot;hired_at&quot;:&quot;2026-12-03&quot;}
+
+[PASS] Delete employee 4
+  &gt; DELETE /api/employees/4 
+  &lt; 204 
+
+== Products ==
+[PASS] List products
+  &gt; GET /api/products 
+  &lt; 200 [{&quot;id&quot;:1,&quot;name&quot;:&quot;Clean Code&quot;,&quot;category&quot;:&quot;book&quot;,&quot;price&quot;:12500,&quot;stock_quantity&quot;:10,&quot;description&quot;:&quot;Robert C. Martin, 464 pages&quot;},{&quot;id&quot;:2,&quot;name&quot;:&quot;Head First Java&quot;,&quot;category&quot;:&quot;book&quot;,&quot;price&quot;:15000,&quot;stock_quantity&quot;:5,&quot;description&quot;:&quot;Kathy Sierra, 720 pages&quot;},{&quot;id&quot;:3,&quot;name&quot;:&quot;Wireless Mouse&quot;,&quot;category&quot;:&quot;electronics&quot;,&quot;price&quot;:8900,&quot;stock_quantity&quot;:20,&quot;description&quot;:&quot;Logitech, 12 months warranty&quot;},{&quot;id&quot;:4,&quot;name
+
+[PASS] Filter products by category
+  &gt; GET /api/products?category=book 
+  &lt; 200 [{&quot;id&quot;:1,&quot;name&quot;:&quot;Clean Code&quot;,&quot;category&quot;:&quot;book&quot;,&quot;price&quot;:12500,&quot;stock_quantity&quot;:10,&quot;description&quot;:&quot;Robert C. Martin, 464 pages&quot;},{&quot;id&quot;:2,&quot;name&quot;:&quot;Head First Java&quot;,&quot;category&quot;:&quot;book&quot;,&quot;price&quot;:15000,&quot;stock_quantity&quot;:5,&quot;description&quot;:&quot;Kathy Sierra, 720 pages&quot;}]
+
+[PASS] Create product
+  &gt; POST /api/products  {&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:22000,&quot;stockQuantity&quot;:8,&quot;description&quot;:&quot;Size 32&quot;}
+  &lt; 201 {&quot;id&quot;:7,&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:22000,&quot;stock_quantity&quot;:8,&quot;description&quot;:&quot;Size 32&quot;}
+
+[PASS] Reject negative price
+  &gt; POST /api/products  {&quot;name&quot;:&quot;Bad&quot;,&quot;category&quot;:&quot;book&quot;,&quot;price&quot;:-5,&quot;stockQuantity&quot;:1}
+  &lt; 400 {&quot;error&quot;:&quot;price must be at least 0&quot;}
+
+[PASS] Update product 7
+  &gt; PUT /api/products/7  {&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:21000,&quot;stockQuantity&quot;:8}
+  &lt; 200 {&quot;id&quot;:7,&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:21000,&quot;stock_quantity&quot;:8,&quot;description&quot;:null}
+
+[PASS] Add 5 to stock of product 7
+  &gt; PATCH /api/products/7/stock  {&quot;change&quot;:5}
+  &lt; 200 {&quot;id&quot;:7,&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:21000,&quot;stock_quantity&quot;:13,&quot;description&quot;:null}
+
+[PASS] Refuse stock below zero
+  &gt; PATCH /api/products/7/stock  {&quot;change&quot;:-100}
+  &lt; 409 {&quot;error&quot;:&quot;Not enough stock: only 13 available&quot;}
+
+[PASS] Delete product 7
+  &gt; DELETE /api/products/7 
+  &lt; 204 
+
+[PASS] Refuse deleting product in an order
+  &gt; DELETE /api/products/1 
+  &lt; 409 {&quot;error&quot;:&quot;Record cannot be deleted because other records use it&quot;,&quot;detail&quot;:&quot;Key (id)=(1) is referenced from table \&quot;order_items\&quot;.&quot;}
+
+== Orders ==
+[PASS] Place order (2 x Hoodie, 1 x Head First Java)
+  &gt; POST /api/orders  {&quot;customerId&quot;:2,&quot;employeeId&quot;:2,&quot;items&quot;:[{&quot;productId&quot;:5,&quot;quantity&quot;:2},{&quot;productId&quot;:2,&quot;quantity&quot;:1}]}
+  &lt; 201 {&quot;id&quot;:2,&quot;customer_id&quot;:2,&quot;employee_id&quot;:2,&quot;order_date&quot;:&quot;2026-12-03T14:03:26.075Z&quot;,&quot;status&quot;:&quot;pending&quot;,&quot;total_amount&quot;:51000,&quot;customer_name&quot;:&quot;Daniyar Seitkali&quot;,&quot;customer_email&quot;:&quot;daniyar@mail.kz&quot;,&quot;employee_name&quot;:&quot;Saule Omarova&quot;,&quot;items&quot;:[{&quot;product_id&quot;:2,&quot;product_name&quot;:&quot;Head First Java&quot;,&quot;quantity&quot;:1,&quot;unit_price&quot;:15000,&quot;line_total&quot;:15000},{&quot;product_id&quot;:5,&quot;product_name&quot;:&quot;Hoodie&quot;,&quot;quantity&quot;:2,&quot;unit_price&quot;:18
+
+[PASS] Stock of Hoodie decreased to 13
+  &gt; GET /api/products/5 
+  &lt; 200 {&quot;id&quot;:5,&quot;name&quot;:&quot;Hoodie&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:18000,&quot;stock_quantity&quot;:13,&quot;description&quot;:&quot;Size M, black&quot;}
+
+[PASS] Order details
+  &gt; GET /api/orders/2 
+  &lt; 200 {&quot;id&quot;:2,&quot;customer_id&quot;:2,&quot;employee_id&quot;:2,&quot;order_date&quot;:&quot;2026-12-03T14:03:26.075Z&quot;,&quot;status&quot;:&quot;pending&quot;,&quot;total_amount&quot;:51000,&quot;customer_name&quot;:&quot;Daniyar Seitkali&quot;,&quot;customer_email&quot;:&quot;daniyar@mail.kz&quot;,&quot;employee_name&quot;:&quot;Saule Omarova&quot;,&quot;items&quot;:[{&quot;product_id&quot;:2,&quot;product_name&quot;:&quot;Head First Java&quot;,&quot;quantity&quot;:1,&quot;unit_price&quot;:15000,&quot;line_total&quot;:15000},{&quot;product_id&quot;:5,&quot;product_name&quot;:&quot;Hoodie&quot;,&quot;quantity&quot;:2,&quot;unit_price&quot;:18
+
+[PASS] Recalculate order total
+  &gt; GET /api/orders/2/total 
+  &lt; 200 {&quot;order_id&quot;:2,&quot;item_lines&quot;:2,&quot;total_quantity&quot;:3,&quot;total_amount&quot;:51000}
+
+[PASS] List orders
+  &gt; GET /api/orders 
+  &lt; 200 [{&quot;id&quot;:1,&quot;customer_id&quot;:1,&quot;customer_name&quot;:&quot;Aida Nurlanova&quot;,&quot;employee_id&quot;:2,&quot;employee_name&quot;:&quot;Saule Omarova&quot;,&quot;order_date&quot;:&quot;2026-12-03T14:03:22.411Z&quot;,&quot;status&quot;:&quot;delivered&quot;,&quot;total_amount&quot;:30300},{&quot;id&quot;:2,&quot;customer_id&quot;:2,&quot;customer_name&quot;:&quot;Daniyar Seitkali&quot;,&quot;employee_id&quot;:2,&quot;employee_name&quot;:&quot;Saule Omarova&quot;,&quot;order_date&quot;:&quot;2026-12-03T14:03:26.075Z&quot;,&quot;status&quot;:&quot;pending&quot;,&quot;total_amount&quot;:51000}]
+
+[PASS] Refuse order above stock
+  &gt; POST /api/orders  {&quot;customerId&quot;:1,&quot;items&quot;:[{&quot;productId&quot;:4,&quot;quantity&quot;:50}]}
+  &lt; 409 {&quot;error&quot;:&quot;Not enough stock for \&quot;Laptop 15\&quot;\&quot;: 3 available, 50 requested&quot;}
+
+[PASS] Refuse order for unknown customer
+  &gt; POST /api/orders  {&quot;customerId&quot;:999,&quot;items&quot;:[{&quot;productId&quot;:1,&quot;quantity&quot;:1}]}
+  &lt; 404 {&quot;error&quot;:&quot;Customer 999 not found&quot;}
+
+[PASS] Refuse order without items
+  &gt; POST /api/orders  {&quot;customerId&quot;:1,&quot;items&quot;:[]}
+  &lt; 400 {&quot;error&quot;:&quot;items must be a non-empty array of { productId, quantity }&quot;}
+
+[PASS] Set status to shipped
+  &gt; PATCH /api/orders/2/status  {&quot;status&quot;:&quot;shipped&quot;}
+  &lt; 200 {&quot;id&quot;:2,&quot;customer_id&quot;:2,&quot;employee_id&quot;:2,&quot;order_date&quot;:&quot;2026-12-03T14:03:26.075Z&quot;,&quot;status&quot;:&quot;shipped&quot;,&quot;total_amount&quot;:51000,&quot;customer_name&quot;:&quot;Daniyar Seitkali&quot;,&quot;customer_email&quot;:&quot;daniyar@mail.kz&quot;,&quot;employee_name&quot;:&quot;Saule Omarova&quot;,&quot;items&quot;:[{&quot;product_id&quot;:2,&quot;product_name&quot;:&quot;Head First Java&quot;,&quot;quantity&quot;:1,&quot;unit_price&quot;:15000,&quot;line_total&quot;:15000},{&quot;product_id&quot;:5,&quot;product_name&quot;:&quot;Hoodie&quot;,&quot;quantity&quot;:2,&quot;unit_price&quot;:18
+
+[PASS] Cancel order (stock returned)
+  &gt; POST /api/orders/2/cancel 
+  &lt; 200 {&quot;id&quot;:2,&quot;customer_id&quot;:2,&quot;employee_id&quot;:2,&quot;order_date&quot;:&quot;2026-12-03T14:03:26.075Z&quot;,&quot;status&quot;:&quot;cancelled&quot;,&quot;total_amount&quot;:51000,&quot;customer_name&quot;:&quot;Daniyar Seitkali&quot;,&quot;customer_email&quot;:&quot;daniyar@mail.kz&quot;,&quot;employee_name&quot;:&quot;Saule Omarova&quot;,&quot;items&quot;:[{&quot;product_id&quot;:2,&quot;product_name&quot;:&quot;Head First Java&quot;,&quot;quantity&quot;:1,&quot;unit_price&quot;:15000,&quot;line_total&quot;:15000},{&quot;product_id&quot;:5,&quot;product_name&quot;:&quot;Hoodie&quot;,&quot;quantity&quot;:2,&quot;unit_price&quot;:
+
+[PASS] Stock of Hoodie back to 15
+  &gt; GET /api/products/5 
+  &lt; 200 {&quot;id&quot;:5,&quot;name&quot;:&quot;Hoodie&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:18000,&quot;stock_quantity&quot;:15,&quot;description&quot;:&quot;Size M, black&quot;}
+
+[PASS] Refuse cancelling twice
+  &gt; POST /api/orders/2/cancel 
+  &lt; 409 {&quot;error&quot;:&quot;A cancelled order cannot be cancelled&quot;}
+
+[PASS] Unknown route
+  &gt; GET /api/unknown 
+  &lt; 404 {&quot;error&quot;:&quot;Route GET /api/unknown not found&quot;}
+
+[PASS] Malformed JSON
+  &gt; POST /api/customers  {&quot;name&quot;:
+  &lt; 400 {&quot;error&quot;:&quot;Request body is not valid JSON&quot;}
+
+Result: 42 passed, 0 failed
+</pre>
+
+<h2>9. How to Run</h2>
+<ol>
+<li>Install Node.js (20.12 or newer) and PostgreSQL.</li>
+<li>Copy <code>.env.example</code> to <code>.env</code> and enter the PostgreSQL password (and port, if not 5432).</li>
+<li><code>npm install</code> &ndash; installs <code>express</code> and <code>pg</code>.</li>
+<li><code>npm run db:init</code> &ndash; creates <code>ecommerce_db</code>, the tables and the sample data.</li>
+<li><code>npm start</code> &ndash; then open <code>http://localhost:3000</code> in the browser.</li>
+<li><code>npm run test:api</code> (in Git Bash, in a second terminal) &ndash; runs the curl tests.</li>
+</ol>
+
+<h2>10. Conclusion</h2>
+<p>A RESTful e-commerce web service was built with Node.js, Express and PostgreSQL. It provides complete CRUD operations for customers,
+employees and products, inventory updates, and order management in which every order is linked to a customer, its products and
+optionally an employee. The relational design with foreign keys, a junction table for the many-to-many relation between orders and
+products, and CHECK/UNIQUE constraints keeps the data consistent. Placing and cancelling orders run inside transactions with row
+locks, so stock is always correct even with concurrent requests. The service follows REST conventions with JSON and meaningful HTTP
+status codes, and it was verified with 42 automated curl tests, an HTTP-client file and a browser interface.</p>
+<p>Possible improvements: authentication (e.g. JWT) with role-based permissions for employees, pagination for long lists, hashing a
+customer password for a login feature, and automated tests with a test framework such as Jest and Supertest.</p>
+
+<section class="newpage">
+<h2>Annex A &mdash; Source Code</h2>
+<p>The complete source code of the project is included below (the <code>node_modules</code> folder is not part of the source).</p>
+<h3>A.1 package.json</h3><pre class="code">{
+  &quot;name&quot;: &quot;ecommerce-web-service&quot;,
+  &quot;version&quot;: &quot;1.0.0&quot;,
+  &quot;description&quot;: &quot;RESTful e-commerce web service with Node.js, Express and PostgreSQL (ICT Assignment 2)&quot;,
+  &quot;main&quot;: &quot;src/server.js&quot;,
+  &quot;type&quot;: &quot;commonjs&quot;,
+  &quot;scripts&quot;: {
+    &quot;start&quot;: &quot;node src/server.js&quot;,
+    &quot;dev&quot;: &quot;node --watch src/server.js&quot;,
+    &quot;db:init&quot;: &quot;node scripts/init-db.js&quot;,
+    &quot;test:api&quot;: &quot;bash tests/api-test.sh&quot;
+  },
+  &quot;engines&quot;: {
+    &quot;node&quot;: &quot;&gt;=20.12&quot;
+  },
+  &quot;author&quot;: &quot;Madiyar Seilkhan&quot;,
+  &quot;license&quot;: &quot;MIT&quot;,
+  &quot;dependencies&quot;: {
+    &quot;express&quot;: &quot;^5.1.0&quot;,
+    &quot;pg&quot;: &quot;^8.16.0&quot;
+  }
+}
+</pre>
+<h3>A.2 .env.example</h3><pre class="code"># Copy this file to .env and fill in your own PostgreSQL password.
+PORT=3000
+
+DB_HOST=localhost
+DB_PORT=5432
+DB_USER=postgres
+DB_PASSWORD=your_postgres_password
+DB_NAME=ecommerce_db
+</pre>
+<h3>A.3 db/schema.sql</h3><pre class="code">-- E-Commerce database schema (PostgreSQL)
+-- Running this file again resets the database: tables are dropped and recreated.
+
+DROP TABLE IF EXISTS order_items CASCADE;
+DROP TABLE IF EXISTS orders CASCADE;
+DROP TABLE IF EXISTS products CASCADE;
+DROP TABLE IF EXISTS employees CASCADE;
+DROP TABLE IF EXISTS customers CASCADE;
+
+CREATE TABLE customers (
+    id          SERIAL PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL,
+    email       VARCHAR(150) NOT NULL UNIQUE,
+    phone       VARCHAR(30),
+    address     VARCHAR(255),
+    created_at  TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE employees (
+    id          SERIAL PRIMARY KEY,
+    name        VARCHAR(100) NOT NULL,
+    email       VARCHAR(150) NOT NULL UNIQUE,
+    role        VARCHAR(20)  NOT NULL
+                CHECK (role IN (&#x27;manager&#x27;, &#x27;sales&#x27;, &#x27;warehouse&#x27;, &#x27;support&#x27;)),
+    salary      NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (salary &gt;= 0),
+    hired_at    DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+CREATE TABLE products (
+    id              SERIAL PRIMARY KEY,
+    name            VARCHAR(150) NOT NULL,
+    category        VARCHAR(20)  NOT NULL
+                    CHECK (category IN (&#x27;book&#x27;, &#x27;electronics&#x27;, &#x27;clothing&#x27;)),
+    price           NUMERIC(12, 2) NOT NULL CHECK (price &gt;= 0),
+    stock_quantity  INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity &gt;= 0),
+    description     TEXT
+);
+
+CREATE TABLE orders (
+    id            SERIAL PRIMARY KEY,
+    -- A customer who has orders cannot be deleted (RESTRICT keeps order history safe).
+    customer_id   INTEGER NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+    -- The employee who handled the order is optional; deleting the employee keeps the order.
+    employee_id   INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+    order_date    TIMESTAMP NOT NULL DEFAULT NOW(),
+    status        VARCHAR(20) NOT NULL DEFAULT &#x27;pending&#x27;
+                  CHECK (status IN (&#x27;pending&#x27;, &#x27;shipped&#x27;, &#x27;delivered&#x27;, &#x27;cancelled&#x27;)),
+    total_amount  NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (total_amount &gt;= 0)
+);
+
+-- Junction table for the many-to-many relationship between orders and products.
+CREATE TABLE order_items (
+    order_id    INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    product_id  INTEGER NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    quantity    INTEGER NOT NULL CHECK (quantity &gt; 0),
+    -- Price copied at the moment of purchase, so later price changes do not alter old orders.
+    unit_price  NUMERIC(12, 2) NOT NULL CHECK (unit_price &gt;= 0),
+    PRIMARY KEY (order_id, product_id)
+);
+
+CREATE INDEX idx_orders_customer ON orders(customer_id);
+CREATE INDEX idx_order_items_product ON order_items(product_id);
+</pre>
+<h3>A.4 db/seed.sql</h3><pre class="code">-- Sample data for demonstration.
+
+INSERT INTO customers (name, email, phone, address) VALUES
+    (&#x27;Aida Nurlanova&#x27;,   &#x27;aida@mail.kz&#x27;,   &#x27;+7 701 111 2233&#x27;, &#x27;Almaty, Abay Ave 10&#x27;),
+    (&#x27;Daniyar Seitkali&#x27;, &#x27;daniyar@mail.kz&#x27;, &#x27;+7 702 444 5566&#x27;, &#x27;Astana, Mangilik El 5&#x27;),
+    (&#x27;Dana Akhmetova&#x27;,   &#x27;dana@mail.kz&#x27;,   &#x27;+7 705 777 8899&#x27;, &#x27;Shymkent, Tauke Khan 21&#x27;);
+
+INSERT INTO employees (name, email, role, salary, hired_at) VALUES
+    (&#x27;Arman Bekov&#x27;,    &#x27;arman@shop.kz&#x27;,  &#x27;manager&#x27;,   650000, &#x27;2024-02-01&#x27;),
+    (&#x27;Saule Omarova&#x27;,  &#x27;saule@shop.kz&#x27;,  &#x27;sales&#x27;,     380000, &#x27;2025-03-15&#x27;),
+    (&#x27;Timur Zhanov&#x27;,   &#x27;timur@shop.kz&#x27;,  &#x27;warehouse&#x27;, 300000, &#x27;2025-09-01&#x27;);
+
+INSERT INTO products (name, category, price, stock_quantity, description) VALUES
+    (&#x27;Clean Code&#x27;,       &#x27;book&#x27;,        12500,  10, &#x27;Robert C. Martin, 464 pages&#x27;),
+    (&#x27;Head First Java&#x27;,  &#x27;book&#x27;,        15000,   5, &#x27;Kathy Sierra, 720 pages&#x27;),
+    (&#x27;Wireless Mouse&#x27;,   &#x27;electronics&#x27;,  8900,  20, &#x27;Logitech, 12 months warranty&#x27;),
+    (&#x27;Laptop 15&quot;&#x27;,       &#x27;electronics&#x27;, 420000,  3, &#x27;Lenovo, 24 months warranty&#x27;),
+    (&#x27;Hoodie&#x27;,           &#x27;clothing&#x27;,    18000,  15, &#x27;Size M, black&#x27;),
+    (&#x27;T-Shirt&#x27;,          &#x27;clothing&#x27;,     6500,  30, &#x27;Size L, white&#x27;);
+
+-- One existing order: Aida bought 2 mice and 1 Clean Code, handled by Saule.
+INSERT INTO orders (customer_id, employee_id, status, total_amount) VALUES (1, 2, &#x27;delivered&#x27;, 30300);
+INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES
+    (1, 3, 2, 8900),
+    (1, 1, 1, 12500);
+</pre>
+<h3>A.5 scripts/init-db.js</h3><pre class="code">// Creates the database (if it does not exist) and loads db/schema.sql and db/seed.sql.
+// Usage: npm run db:init
+const fs = require(&#x27;fs&#x27;);
+const path = require(&#x27;path&#x27;);
+const { Client } = require(&#x27;pg&#x27;);
+
+loadEnv();
+
+const config = {
+  host: process.env.DB_HOST || &#x27;localhost&#x27;,
+  port: Number(process.env.DB_PORT) || 5432,
+  user: process.env.DB_USER || &#x27;postgres&#x27;,
+  password: process.env.DB_PASSWORD,
+};
+const dbName = process.env.DB_NAME || &#x27;ecommerce_db&#x27;;
+
+async function main() {
+  // 1. Connect to the default &quot;postgres&quot; database to create our database.
+  const admin = new Client({ ...config, database: &#x27;postgres&#x27; });
+  await admin.connect();
+  const exists = await admin.query(&#x27;SELECT 1 FROM pg_database WHERE datname = $1&#x27;, [dbName]);
+  if (exists.rowCount === 0) {
+    // Identifiers cannot be passed as $1 parameters, so the name is quoted manually.
+    await admin.query(`CREATE DATABASE &quot;${dbName.replace(/&quot;/g, &#x27;&quot;&quot;&#x27;)}&quot;`);
+    console.log(`Created database ${dbName}`);
+  }
+  await admin.end();
+
+  // 2. Connect to our database and run the SQL files.
+  const client = new Client({ ...config, database: dbName });
+  await client.connect();
+  for (const file of [&#x27;schema.sql&#x27;, &#x27;seed.sql&#x27;]) {
+    const sql = fs.readFileSync(path.join(__dirname, &#x27;..&#x27;, &#x27;db&#x27;, file), &#x27;utf8&#x27;);
+    await client.query(sql);
+    console.log(`Executed db/${file}`);
+  }
+  await client.end();
+  console.log(&#x27;Database is ready.&#x27;);
+}
+
+function loadEnv() {
+  try {
+    process.loadEnvFile(path.join(__dirname, &#x27;..&#x27;, &#x27;.env&#x27;));
+  } catch {
+    // No .env file: use the defaults / existing environment variables.
+  }
+}
+
+main().catch((err) =&gt; {
+  console.error(&#x27;Database initialisation failed:&#x27;, err.message);
+  process.exit(1);
+});
+</pre>
+<h3>A.6 src/server.js</h3><pre class="code">const path = require(&#x27;path&#x27;);
+
+// Load DB settings and PORT from .env before anything reads process.env.
+try {
+  process.loadEnvFile(path.join(__dirname, &#x27;..&#x27;, &#x27;.env&#x27;));
+} catch {
+  console.warn(&#x27;No .env file found, using default settings&#x27;);
+}
+
+const app = require(&#x27;./app&#x27;);
+const pool = require(&#x27;./db&#x27;);
+
+const PORT = Number(process.env.PORT) || 3000;
+
+async function start() {
+  // Fail fast with a clear message if the database is not reachable.
+  try {
+    await pool.query(&#x27;SELECT 1&#x27;);
+  } catch (err) {
+    console.error(&#x27;Cannot connect to PostgreSQL:&#x27;, err.message);
+    console.error(&#x27;Check DB_* settings in .env and run &quot;npm run db:init&quot;.&#x27;);
+    process.exit(1);
+  }
+
+  app.listen(PORT, () =&gt; {
+    console.log(`E-commerce service running at http://localhost:${PORT}`);
+  });
+}
+
+start();
+</pre>
+<h3>A.7 src/app.js</h3><pre class="code">const path = require(&#x27;path&#x27;);
+const express = require(&#x27;express&#x27;);
+
+const customerRoutes = require(&#x27;./routes/customers&#x27;);
+const employeeRoutes = require(&#x27;./routes/employees&#x27;);
+const productRoutes = require(&#x27;./routes/products&#x27;);
+const orderRoutes = require(&#x27;./routes/orders&#x27;);
+const { notFound, errorHandler } = require(&#x27;./middleware/errorHandler&#x27;);
+
+const app = express();
+
+// Parse JSON request bodies into req.body.
+app.use(express.json());
+
+// Serve the test frontend (public/index.html) at http://localhost:3000/
+app.use(express.static(path.join(__dirname, &#x27;..&#x27;, &#x27;public&#x27;)));
+
+app.get(&#x27;/api/health&#x27;, (req, res) =&gt; {
+  res.json({ status: &#x27;ok&#x27; });
+});
+
+app.use(&#x27;/api/customers&#x27;, customerRoutes);
+app.use(&#x27;/api/employees&#x27;, employeeRoutes);
+app.use(&#x27;/api/products&#x27;, productRoutes);
+app.use(&#x27;/api/orders&#x27;, orderRoutes);
+
+// Must be registered after all routes.
+app.use(notFound);
+app.use(errorHandler);
+
+module.exports = app;
+</pre>
+<h3>A.8 src/db.js</h3><pre class="code">const { Pool, types } = require(&#x27;pg&#x27;);
+
+// PostgreSQL returns NUMERIC columns as strings to avoid precision loss.
+// Prices here have 2 decimals, so converting them to JavaScript numbers is safe and makes the JSON cleaner.
+const NUMERIC_TYPE_ID = 1700;
+types.setTypeParser(NUMERIC_TYPE_ID, (value) =&gt; parseFloat(value));
+
+// DATE columns (e.g. hired_at) are kept as &#x27;YYYY-MM-DD&#x27; strings. Converting them to JavaScript Date
+// objects would shift them by the server&#x27;s time zone (2024-02-01 became 2024-01-31T19:00Z in Almaty).
+const DATE_TYPE_ID = 1082;
+types.setTypeParser(DATE_TYPE_ID, (value) =&gt; value);
+
+// A pool keeps a few open connections and reuses them for every request,
+// instead of opening a new connection each time.
+const pool = new Pool({
+  host: process.env.DB_HOST || &#x27;localhost&#x27;,
+  port: Number(process.env.DB_PORT) || 5432,
+  user: process.env.DB_USER || &#x27;postgres&#x27;,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME || &#x27;ecommerce_db&#x27;,
+});
+
+module.exports = pool;
+</pre>
+<h3>A.9 src/utils/validation.js</h3><pre class="code">// Small helpers for checking request input.
+// Each helper either returns a clean value or throws an HttpError with status 400.
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function parseId(value, name = &#x27;id&#x27;) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id &lt;= 0) {
+    throw new HttpError(400, `${name} must be a positive integer`);
+  }
+  return id;
+}
+
+function requireText(body, field, { optional = false, maxLength = 255 } = {}) {
+  const value = body[field];
+  if (value === undefined || value === null || value === &#x27;&#x27;) {
+    if (optional) return null;
+    throw new HttpError(400, `${field} is required`);
+  }
+  if (typeof value !== &#x27;string&#x27; || value.trim() === &#x27;&#x27;) {
+    throw new HttpError(400, `${field} must be a non-empty string`);
+  }
+  if (value.length &gt; maxLength) {
+    throw new HttpError(400, `${field} must be at most ${maxLength} characters`);
+  }
+  return value.trim();
+}
+
+function requireEmail(body, field = &#x27;email&#x27;) {
+  const email = requireText(body, field, { maxLength: 150 });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new HttpError(400, `${field} must be a valid email address`);
+  }
+  return email.toLowerCase();
+}
+
+function requireNumber(body, field, { min = 0, integer = false, optional = false } = {}) {
+  const value = body[field];
+  if (value === undefined || value === null || value === &#x27;&#x27;) {
+    if (optional) return null;
+    throw new HttpError(400, `${field} is required`);
+  }
+  const number = Number(value);
+  if (!Number.isFinite(number) || (integer &amp;&amp; !Number.isInteger(number))) {
+    throw new HttpError(400, `${field} must be ${integer ? &#x27;an integer&#x27; : &#x27;a number&#x27;}`);
+  }
+  if (number &lt; min) {
+    throw new HttpError(400, `${field} must be at least ${min}`);
+  }
+  return number;
+}
+
+function requireOneOf(body, field, allowed) {
+  const value = body[field];
+  if (!allowed.includes(value)) {
+    throw new HttpError(400, `${field} must be one of: ${allowed.join(&#x27;, &#x27;)}`);
+  }
+  return value;
+}
+
+module.exports = { HttpError, parseId, requireText, requireEmail, requireNumber, requireOneOf };
+</pre>
+<h3>A.10 src/middleware/errorHandler.js</h3><pre class="code">const { HttpError } = require(&#x27;../utils/validation&#x27;);
+
+// PostgreSQL error codes that are caused by the client&#x27;s data, not by a server bug.
+const PG_ERRORS = {
+  23505: { status: 409, message: &#x27;A record with this value already exists&#x27; },          // unique_violation
+  23001: { status: 409, message: &#x27;Record cannot be deleted because other records use it&#x27; }, // restrict_violation (ON DELETE RESTRICT)
+  23503: { status: 409, message: &#x27;Record is referenced by other data or does not exist&#x27; }, // foreign_key_violation
+  23514: { status: 400, message: &#x27;Value violates a database rule&#x27; },                    // check_violation
+  &#x27;22P02&#x27;: { status: 400, message: &#x27;Invalid input value&#x27; },                            // invalid_text_representation
+};
+
+function notFound(req, res) {
+  res.status(404).json({ error: `Route ${req.method} ${req.originalUrl} not found` });
+}
+
+// Express recognises an error handler by its 4 parameters.
+// In Express 5, errors thrown in async route handlers are passed here automatically.
+function errorHandler(err, req, res, next) {
+  if (err instanceof HttpError) {
+    return res.status(err.status).json({ error: err.message });
+  }
+  if (err.type === &#x27;entity.parse.failed&#x27;) {
+    return res.status(400).json({ error: &#x27;Request body is not valid JSON&#x27; });
+  }
+  const pgError = PG_ERRORS[err.code];
+  if (pgError) {
+    return res.status(pgError.status).json({ error: pgError.message, detail: err.detail });
+  }
+  console.error(err);
+  res.status(500).json({ error: &#x27;Internal server error&#x27; });
+}
+
+module.exports = { notFound, errorHandler };
+</pre>
+<h3>A.11 src/routes/customers.js</h3><pre class="code">const express = require(&#x27;express&#x27;);
+const pool = require(&#x27;../db&#x27;);
+const { HttpError, parseId, requireText, requireEmail } = require(&#x27;../utils/validation&#x27;);
+
+const router = express.Router();
+
+// Reads and validates the customer fields from the request body (used by POST and PUT).
+function readCustomer(body) {
+  return {
+    name: requireText(body, &#x27;name&#x27;, { maxLength: 100 }),
+    email: requireEmail(body),
+    phone: requireText(body, &#x27;phone&#x27;, { optional: true, maxLength: 30 }),
+    address: requireText(body, &#x27;address&#x27;, { optional: true }),
+  };
+}
+
+// GET /api/customers  -&gt; list all customers
+router.get(&#x27;/&#x27;, async (req, res) =&gt; {
+  const result = await pool.query(&#x27;SELECT * FROM customers ORDER BY id&#x27;);
+  res.json(result.rows);
+});
+
+// GET /api/customers/:id  -&gt; one customer
+router.get(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(&#x27;SELECT * FROM customers WHERE id = $1&#x27;, [id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Customer ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// GET /api/customers/:id/orders  -&gt; all orders of one customer
+router.get(&#x27;/:id/orders&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const customer = await pool.query(&#x27;SELECT id FROM customers WHERE id = $1&#x27;, [id]);
+  if (customer.rowCount === 0) throw new HttpError(404, `Customer ${id} not found`);
+  const result = await pool.query(
+    &#x27;SELECT * FROM orders WHERE customer_id = $1 ORDER BY order_date DESC&#x27;,
+    [id]
+  );
+  res.json(result.rows);
+});
+
+// POST /api/customers  -&gt; create a customer
+router.post(&#x27;/&#x27;, async (req, res) =&gt; {
+  const c = readCustomer(req.body);
+  // $1, $2... are parameters: values are sent separately from the SQL text, which prevents SQL injection.
+  const result = await pool.query(
+    `INSERT INTO customers (name, email, phone, address)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [c.name, c.email, c.phone, c.address]
+  );
+  const created = result.rows[0];
+  res.status(201).location(`/api/customers/${created.id}`).json(created);
+});
+
+// PUT /api/customers/:id  -&gt; replace all editable fields of a customer
+router.put(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const c = readCustomer(req.body);
+  const result = await pool.query(
+    `UPDATE customers SET name = $1, email = $2, phone = $3, address = $4
+     WHERE id = $5 RETURNING *`,
+    [c.name, c.email, c.phone, c.address, id]
+  );
+  if (result.rowCount === 0) throw new HttpError(404, `Customer ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// DELETE /api/customers/:id  -&gt; delete a customer (refused with 409 if the customer has orders)
+router.delete(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(&#x27;DELETE FROM customers WHERE id = $1&#x27;, [id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Customer ${id} not found`);
+  res.status(204).end();
+});
+
+module.exports = router;
+</pre>
+<h3>A.12 src/routes/employees.js</h3><pre class="code">const express = require(&#x27;express&#x27;);
+const pool = require(&#x27;../db&#x27;);
+const { HttpError, parseId, requireText, requireEmail, requireNumber, requireOneOf } = require(&#x27;../utils/validation&#x27;);
+
+const router = express.Router();
+
+const ROLES = [&#x27;manager&#x27;, &#x27;sales&#x27;, &#x27;warehouse&#x27;, &#x27;support&#x27;];
+
+function readEmployee(body) {
+  return {
+    name: requireText(body, &#x27;name&#x27;, { maxLength: 100 }),
+    email: requireEmail(body),
+    role: requireOneOf(body, &#x27;role&#x27;, ROLES),
+    salary: requireNumber(body, &#x27;salary&#x27;, { min: 0 }),
+  };
+}
+
+// GET /api/employees?role=sales  -&gt; list employees, optionally filtered by role
+router.get(&#x27;/&#x27;, async (req, res) =&gt; {
+  if (req.query.role) {
+    requireOneOf(req.query, &#x27;role&#x27;, ROLES);
+    const result = await pool.query(&#x27;SELECT * FROM employees WHERE role = $1 ORDER BY id&#x27;, [req.query.role]);
+    return res.json(result.rows);
+  }
+  const result = await pool.query(&#x27;SELECT * FROM employees ORDER BY id&#x27;);
+  res.json(result.rows);
+});
+
+// GET /api/employees/roles  -&gt; the allowed roles (used by the frontend)
+// Declared before &quot;/:id&quot; so that &quot;roles&quot; is not treated as an id.
+router.get(&#x27;/roles&#x27;, (req, res) =&gt; {
+  res.json(ROLES);
+});
+
+// GET /api/employees/:id
+router.get(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(&#x27;SELECT * FROM employees WHERE id = $1&#x27;, [id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Employee ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// POST /api/employees
+router.post(&#x27;/&#x27;, async (req, res) =&gt; {
+  const e = readEmployee(req.body);
+  const result = await pool.query(
+    `INSERT INTO employees (name, email, role, salary)
+     VALUES ($1, $2, $3, $4) RETURNING *`,
+    [e.name, e.email, e.role, e.salary]
+  );
+  const created = result.rows[0];
+  res.status(201).location(`/api/employees/${created.id}`).json(created);
+});
+
+// PUT /api/employees/:id
+router.put(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const e = readEmployee(req.body);
+  const result = await pool.query(
+    `UPDATE employees SET name = $1, email = $2, role = $3, salary = $4
+     WHERE id = $5 RETURNING *`,
+    [e.name, e.email, e.role, e.salary, id]
+  );
+  if (result.rowCount === 0) throw new HttpError(404, `Employee ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// PATCH /api/employees/:id/role  -&gt; change only the role, e.g. { &quot;role&quot;: &quot;manager&quot; }
+router.patch(&#x27;/:id/role&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const role = requireOneOf(req.body, &#x27;role&#x27;, ROLES);
+  const result = await pool.query(&#x27;UPDATE employees SET role = $1 WHERE id = $2 RETURNING *&#x27;, [role, id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Employee ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// DELETE /api/employees/:id  -&gt; orders handled by this employee keep existing (employee_id becomes NULL)
+router.delete(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(&#x27;DELETE FROM employees WHERE id = $1&#x27;, [id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Employee ${id} not found`);
+  res.status(204).end();
+});
+
+module.exports = router;
+</pre>
+<h3>A.13 src/routes/products.js</h3><pre class="code">const express = require(&#x27;express&#x27;);
+const pool = require(&#x27;../db&#x27;);
+const { HttpError, parseId, requireText, requireNumber, requireOneOf } = require(&#x27;../utils/validation&#x27;);
+
+const router = express.Router();
+
+const CATEGORIES = [&#x27;book&#x27;, &#x27;electronics&#x27;, &#x27;clothing&#x27;];
+
+function readProduct(body) {
+  return {
+    name: requireText(body, &#x27;name&#x27;, { maxLength: 150 }),
+    category: requireOneOf(body, &#x27;category&#x27;, CATEGORIES),
+    price: requireNumber(body, &#x27;price&#x27;, { min: 0 }),
+    stockQuantity: requireNumber(body, &#x27;stockQuantity&#x27;, { min: 0, integer: true }),
+    description: requireText(body, &#x27;description&#x27;, { optional: true, maxLength: 1000 }),
+  };
+}
+
+// GET /api/products?category=book  -&gt; list products, optionally by category
+router.get(&#x27;/&#x27;, async (req, res) =&gt; {
+  if (req.query.category) {
+    requireOneOf(req.query, &#x27;category&#x27;, CATEGORIES);
+    const result = await pool.query(&#x27;SELECT * FROM products WHERE category = $1 ORDER BY id&#x27;, [req.query.category]);
+    return res.json(result.rows);
+  }
+  const result = await pool.query(&#x27;SELECT * FROM products ORDER BY id&#x27;);
+  res.json(result.rows);
+});
+
+// GET /api/products/:id
+router.get(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(&#x27;SELECT * FROM products WHERE id = $1&#x27;, [id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Product ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// POST /api/products
+router.post(&#x27;/&#x27;, async (req, res) =&gt; {
+  const p = readProduct(req.body);
+  const result = await pool.query(
+    `INSERT INTO products (name, category, price, stock_quantity, description)
+     VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [p.name, p.category, p.price, p.stockQuantity, p.description]
+  );
+  const created = result.rows[0];
+  res.status(201).location(`/api/products/${created.id}`).json(created);
+});
+
+// PUT /api/products/:id
+router.put(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const p = readProduct(req.body);
+  const result = await pool.query(
+    `UPDATE products SET name = $1, category = $2, price = $3, stock_quantity = $4, description = $5
+     WHERE id = $6 RETURNING *`,
+    [p.name, p.category, p.price, p.stockQuantity, p.description, id]
+  );
+  if (result.rowCount === 0) throw new HttpError(404, `Product ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// PATCH /api/products/:id/stock  -&gt; update inventory by a change, e.g. { &quot;change&quot;: 10 } or { &quot;change&quot;: -2 }
+router.patch(&#x27;/:id/stock&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const change = requireNumber(req.body, &#x27;change&#x27;, { min: -1e9, integer: true });
+  // The WHERE condition makes the update atomic: stock can never go below zero,
+  // even if two requests arrive at the same time.
+  const result = await pool.query(
+    `UPDATE products SET stock_quantity = stock_quantity + $1
+     WHERE id = $2 AND stock_quantity + $1 &gt;= 0 RETURNING *`,
+    [change, id]
+  );
+  if (result.rowCount === 0) {
+    const exists = await pool.query(&#x27;SELECT stock_quantity FROM products WHERE id = $1&#x27;, [id]);
+    if (exists.rowCount === 0) throw new HttpError(404, `Product ${id} not found`);
+    throw new HttpError(409, `Not enough stock: only ${exists.rows[0].stock_quantity} available`);
+  }
+  res.json(result.rows[0]);
+});
+
+// DELETE /api/products/:id  -&gt; refused with 409 if the product appears in an order
+router.delete(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(&#x27;DELETE FROM products WHERE id = $1&#x27;, [id]);
+  if (result.rowCount === 0) throw new HttpError(404, `Product ${id} not found`);
+  res.status(204).end();
+});
+
+module.exports = router;
+</pre>
+<h3>A.14 src/routes/orders.js</h3><pre class="code">const express = require(&#x27;express&#x27;);
+const pool = require(&#x27;../db&#x27;);
+const { HttpError, parseId, requireOneOf } = require(&#x27;../utils/validation&#x27;);
+
+const router = express.Router();
+
+const STATUSES = [&#x27;pending&#x27;, &#x27;shipped&#x27;, &#x27;delivered&#x27;, &#x27;cancelled&#x27;];
+
+// Loads one order with its customer, employee and items. `db` can be the pool or a transaction client.
+async function findOrder(db, id) {
+  const orderResult = await db.query(
+    `SELECT o.*, c.name AS customer_name, c.email AS customer_email, e.name AS employee_name
+     FROM orders o
+     JOIN customers c ON c.id = o.customer_id
+     LEFT JOIN employees e ON e.id = o.employee_id
+     WHERE o.id = $1`,
+    [id]
+  );
+  if (orderResult.rowCount === 0) return null;
+
+  const itemsResult = await db.query(
+    `SELECT oi.product_id, p.name AS product_name, oi.quantity, oi.unit_price,
+            oi.quantity * oi.unit_price AS line_total
+     FROM order_items oi
+     JOIN products p ON p.id = oi.product_id
+     WHERE oi.order_id = $1
+     ORDER BY oi.product_id`,
+    [id]
+  );
+  return { ...orderResult.rows[0], items: itemsResult.rows };
+}
+
+// Validates { items: [{ productId, quantity }] } and merges duplicate products into one line.
+function readItems(body) {
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    throw new HttpError(400, &#x27;items must be a non-empty array of { productId, quantity }&#x27;);
+  }
+  const quantities = new Map();
+  for (const item of body.items) {
+    const productId = parseId(item?.productId, &#x27;productId&#x27;);
+    const quantity = Number(item?.quantity);
+    if (!Number.isInteger(quantity) || quantity &lt;= 0) {
+      throw new HttpError(400, &#x27;quantity must be a positive integer&#x27;);
+    }
+    quantities.set(productId, (quantities.get(productId) || 0) + quantity);
+  }
+  // Sorted by productId so that concurrent orders lock product rows in the same order (avoids deadlocks).
+  return [...quantities.entries()]
+    .sort((a, b) =&gt; a[0] - b[0])
+    .map(([productId, quantity]) =&gt; ({ productId, quantity }));
+}
+
+// GET /api/orders?customerId=1  -&gt; list orders (optionally of one customer)
+router.get(&#x27;/&#x27;, async (req, res) =&gt; {
+  let sql = `SELECT o.id, o.customer_id, c.name AS customer_name, o.employee_id, e.name AS employee_name,
+                    o.order_date, o.status, o.total_amount
+             FROM orders o
+             JOIN customers c ON c.id = o.customer_id
+             LEFT JOIN employees e ON e.id = o.employee_id`;
+  const params = [];
+  if (req.query.customerId) {
+    params.push(parseId(req.query.customerId, &#x27;customerId&#x27;));
+    sql += &#x27; WHERE o.customer_id = $1&#x27;;
+  }
+  sql += &#x27; ORDER BY o.id&#x27;;
+  const result = await pool.query(sql, params);
+  res.json(result.rows);
+});
+
+// GET /api/orders/:id  -&gt; order details with items
+router.get(&#x27;/:id&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const order = await findOrder(pool, id);
+  if (!order) throw new HttpError(404, `Order ${id} not found`);
+  res.json(order);
+});
+
+// GET /api/orders/:id/total  -&gt; recalculates the total from the order items in the database
+router.get(&#x27;/:id/total&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const result = await pool.query(
+    `SELECT o.id AS order_id,
+            COUNT(oi.product_id)::int AS item_lines,
+            COALESCE(SUM(oi.quantity), 0)::int AS total_quantity,
+            COALESCE(SUM(oi.quantity * oi.unit_price), 0) AS total_amount
+     FROM orders o
+     LEFT JOIN order_items oi ON oi.order_id = o.id
+     WHERE o.id = $1
+     GROUP BY o.id`,
+    [id]
+  );
+  if (result.rowCount === 0) throw new HttpError(404, `Order ${id} not found`);
+  res.json(result.rows[0]);
+});
+
+// POST /api/orders  -&gt; place an order
+// Body: { &quot;customerId&quot;: 1, &quot;employeeId&quot;: 2, &quot;items&quot;: [ { &quot;productId&quot;: 3, &quot;quantity&quot;: 2 } ] }
+router.post(&#x27;/&#x27;, async (req, res) =&gt; {
+  const customerId = parseId(req.body.customerId, &#x27;customerId&#x27;);
+  const employeeId = req.body.employeeId ? parseId(req.body.employeeId, &#x27;employeeId&#x27;) : null;
+  const items = readItems(req.body);
+
+  // All steps run in ONE transaction on ONE connection: either the whole order is saved
+  // and stock is reduced, or (on any error) nothing changes.
+  const client = await pool.connect();
+  try {
+    await client.query(&#x27;BEGIN&#x27;);
+
+    const customer = await client.query(&#x27;SELECT id FROM customers WHERE id = $1&#x27;, [customerId]);
+    if (customer.rowCount === 0) throw new HttpError(404, `Customer ${customerId} not found`);
+
+    if (employeeId) {
+      const employee = await client.query(&#x27;SELECT id FROM employees WHERE id = $1&#x27;, [employeeId]);
+      if (employee.rowCount === 0) throw new HttpError(404, `Employee ${employeeId} not found`);
+    }
+
+    let total = 0;
+    for (const item of items) {
+      // FOR UPDATE locks the product row until COMMIT, so two orders cannot sell the same last item.
+      const product = await client.query(
+        &#x27;SELECT id, name, price, stock_quantity FROM products WHERE id = $1 FOR UPDATE&#x27;,
+        [item.productId]
+      );
+      if (product.rowCount === 0) throw new HttpError(404, `Product ${item.productId} not found`);
+      const p = product.rows[0];
+      if (p.stock_quantity &lt; item.quantity) {
+        throw new HttpError(409, `Not enough stock for &quot;${p.name}&quot;: ${p.stock_quantity} available, ${item.quantity} requested`);
+      }
+      item.unitPrice = p.price;
+      total += p.price * item.quantity;
+    }
+
+    const order = await client.query(
+      `INSERT INTO orders (customer_id, employee_id, total_amount)
+       VALUES ($1, $2, $3) RETURNING id`,
+      [customerId, employeeId, Math.round(total * 100) / 100]
+    );
+    const orderId = order.rows[0].id;
+
+    for (const item of items) {
+      await client.query(
+        &#x27;INSERT INTO order_items (order_id, product_id, quantity, unit_price) VALUES ($1, $2, $3, $4)&#x27;,
+        [orderId, item.productId, item.quantity, item.unitPrice]
+      );
+      await client.query(
+        &#x27;UPDATE products SET stock_quantity = stock_quantity - $1 WHERE id = $2&#x27;,
+        [item.quantity, item.productId]
+      );
+    }
+
+    await client.query(&#x27;COMMIT&#x27;);
+    const created = await findOrder(pool, orderId);
+    res.status(201).location(`/api/orders/${orderId}`).json(created);
+  } catch (err) {
+    await client.query(&#x27;ROLLBACK&#x27;);
+    throw err; // handled by the error middleware
+  } finally {
+    client.release(); // always give the connection back to the pool
+  }
+});
+
+// PATCH /api/orders/:id/status  -&gt; e.g. { &quot;status&quot;: &quot;shipped&quot; }
+router.patch(&#x27;/:id/status&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const status = requireOneOf(req.body, &#x27;status&#x27;, STATUSES.filter((s) =&gt; s !== &#x27;cancelled&#x27;));
+  const result = await pool.query(
+    `UPDATE orders SET status = $1 WHERE id = $2 AND status &lt;&gt; &#x27;cancelled&#x27; RETURNING id`,
+    [status, id]
+  );
+  if (result.rowCount === 0) {
+    const exists = await pool.query(&#x27;SELECT 1 FROM orders WHERE id = $1&#x27;, [id]);
+    if (exists.rowCount === 0) throw new HttpError(404, `Order ${id} not found`);
+    throw new HttpError(409, &#x27;A cancelled order cannot change status&#x27;);
+  }
+  res.json(await findOrder(pool, id));
+});
+
+// POST /api/orders/:id/cancel  -&gt; cancels the order and returns its items to stock
+router.post(&#x27;/:id/cancel&#x27;, async (req, res) =&gt; {
+  const id = parseId(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query(&#x27;BEGIN&#x27;);
+    const order = await client.query(&#x27;SELECT status FROM orders WHERE id = $1 FOR UPDATE&#x27;, [id]);
+    if (order.rowCount === 0) throw new HttpError(404, `Order ${id} not found`);
+    const status = order.rows[0].status;
+    if (status === &#x27;cancelled&#x27; || status === &#x27;delivered&#x27;) {
+      throw new HttpError(409, `A ${status} order cannot be cancelled`);
+    }
+    // Put every ordered quantity back into the products&#x27; stock.
+    await client.query(
+      `UPDATE products p SET stock_quantity = p.stock_quantity + oi.quantity
+       FROM order_items oi
+       WHERE oi.order_id = $1 AND oi.product_id = p.id`,
+      [id]
+    );
+    await client.query(`UPDATE orders SET status = &#x27;cancelled&#x27; WHERE id = $1`, [id]);
+    await client.query(&#x27;COMMIT&#x27;);
+    res.json(await findOrder(pool, id));
+  } catch (err) {
+    await client.query(&#x27;ROLLBACK&#x27;);
+    throw err;
+  } finally {
+    client.release();
+  }
+});
+
+module.exports = router;
+</pre>
+<h3>A.15 public/index.html</h3><pre class="code">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;utf-8&quot;&gt;
+  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+  &lt;title&gt;E-Commerce Service Tester&lt;/title&gt;
+  &lt;link rel=&quot;stylesheet&quot; href=&quot;style.css&quot;&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;header&gt;
+  &lt;h1&gt;E-Commerce Web Service&lt;/h1&gt;
+  &lt;nav id=&quot;tabs&quot;&gt;
+    &lt;button data-tab=&quot;customers&quot; class=&quot;active&quot;&gt;Customers&lt;/button&gt;
+    &lt;button data-tab=&quot;employees&quot;&gt;Employees&lt;/button&gt;
+    &lt;button data-tab=&quot;products&quot;&gt;Products&lt;/button&gt;
+    &lt;button data-tab=&quot;orders&quot;&gt;Orders&lt;/button&gt;
+    &lt;button data-tab=&quot;place-order&quot;&gt;Place Order&lt;/button&gt;
+  &lt;/nav&gt;
+&lt;/header&gt;
+
+&lt;main&gt;
+  &lt;!-- CUSTOMERS --&gt;
+  &lt;section id=&quot;customers&quot; class=&quot;tab active&quot;&gt;
+    &lt;div class=&quot;panel&quot;&gt;
+      &lt;h2 id=&quot;customer-form-title&quot;&gt;Add customer&lt;/h2&gt;
+      &lt;form id=&quot;customer-form&quot;&gt;
+        &lt;input type=&quot;hidden&quot; name=&quot;id&quot;&gt;
+        &lt;label&gt;Name &lt;input name=&quot;name&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Email &lt;input name=&quot;email&quot; type=&quot;email&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Phone &lt;input name=&quot;phone&quot;&gt;&lt;/label&gt;
+        &lt;label&gt;Address &lt;input name=&quot;address&quot;&gt;&lt;/label&gt;
+        &lt;div class=&quot;actions&quot;&gt;
+          &lt;button type=&quot;submit&quot;&gt;Save&lt;/button&gt;
+          &lt;button type=&quot;button&quot; class=&quot;secondary&quot; data-reset=&quot;customer&quot;&gt;Clear&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/form&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;panel wide&quot;&gt;
+      &lt;h2&gt;Customers &lt;button class=&quot;small secondary&quot; id=&quot;customers-refresh&quot;&gt;Refresh&lt;/button&gt;&lt;/h2&gt;
+      &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;ID&lt;/th&gt;&lt;th&gt;Name&lt;/th&gt;&lt;th&gt;Email&lt;/th&gt;&lt;th&gt;Phone&lt;/th&gt;&lt;th&gt;Address&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+        &lt;tbody id=&quot;customers-body&quot;&gt;&lt;/tbody&gt;&lt;/table&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;!-- EMPLOYEES --&gt;
+  &lt;section id=&quot;employees&quot; class=&quot;tab&quot;&gt;
+    &lt;div class=&quot;panel&quot;&gt;
+      &lt;h2 id=&quot;employee-form-title&quot;&gt;Add employee&lt;/h2&gt;
+      &lt;form id=&quot;employee-form&quot;&gt;
+        &lt;input type=&quot;hidden&quot; name=&quot;id&quot;&gt;
+        &lt;label&gt;Name &lt;input name=&quot;name&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Email &lt;input name=&quot;email&quot; type=&quot;email&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Role &lt;select name=&quot;role&quot; class=&quot;role-select&quot;&gt;&lt;/select&gt;&lt;/label&gt;
+        &lt;label&gt;Salary (KZT) &lt;input name=&quot;salary&quot; type=&quot;number&quot; min=&quot;0&quot; step=&quot;0.01&quot; required&gt;&lt;/label&gt;
+        &lt;div class=&quot;actions&quot;&gt;
+          &lt;button type=&quot;submit&quot;&gt;Save&lt;/button&gt;
+          &lt;button type=&quot;button&quot; class=&quot;secondary&quot; data-reset=&quot;employee&quot;&gt;Clear&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/form&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;panel wide&quot;&gt;
+      &lt;h2&gt;Employees &lt;button class=&quot;small secondary&quot; id=&quot;employees-refresh&quot;&gt;Refresh&lt;/button&gt;&lt;/h2&gt;
+      &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;ID&lt;/th&gt;&lt;th&gt;Name&lt;/th&gt;&lt;th&gt;Email&lt;/th&gt;&lt;th&gt;Role&lt;/th&gt;&lt;th&gt;Salary&lt;/th&gt;&lt;th&gt;Hired&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+        &lt;tbody id=&quot;employees-body&quot;&gt;&lt;/tbody&gt;&lt;/table&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;!-- PRODUCTS --&gt;
+  &lt;section id=&quot;products&quot; class=&quot;tab&quot;&gt;
+    &lt;div class=&quot;panel&quot;&gt;
+      &lt;h2 id=&quot;product-form-title&quot;&gt;Add product&lt;/h2&gt;
+      &lt;form id=&quot;product-form&quot;&gt;
+        &lt;input type=&quot;hidden&quot; name=&quot;id&quot;&gt;
+        &lt;label&gt;Name &lt;input name=&quot;name&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Category
+          &lt;select name=&quot;category&quot;&gt;
+            &lt;option value=&quot;book&quot;&gt;book&lt;/option&gt;
+            &lt;option value=&quot;electronics&quot;&gt;electronics&lt;/option&gt;
+            &lt;option value=&quot;clothing&quot;&gt;clothing&lt;/option&gt;
+          &lt;/select&gt;
+        &lt;/label&gt;
+        &lt;label&gt;Price (KZT) &lt;input name=&quot;price&quot; type=&quot;number&quot; min=&quot;0&quot; step=&quot;0.01&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Stock quantity &lt;input name=&quot;stockQuantity&quot; type=&quot;number&quot; min=&quot;0&quot; step=&quot;1&quot; required&gt;&lt;/label&gt;
+        &lt;label&gt;Description &lt;input name=&quot;description&quot;&gt;&lt;/label&gt;
+        &lt;div class=&quot;actions&quot;&gt;
+          &lt;button type=&quot;submit&quot;&gt;Save&lt;/button&gt;
+          &lt;button type=&quot;button&quot; class=&quot;secondary&quot; data-reset=&quot;product&quot;&gt;Clear&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/form&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;panel wide&quot;&gt;
+      &lt;h2&gt;Products
+        &lt;select id=&quot;product-filter&quot; class=&quot;small&quot;&gt;
+          &lt;option value=&quot;&quot;&gt;all categories&lt;/option&gt;
+          &lt;option value=&quot;book&quot;&gt;book&lt;/option&gt;
+          &lt;option value=&quot;electronics&quot;&gt;electronics&lt;/option&gt;
+          &lt;option value=&quot;clothing&quot;&gt;clothing&lt;/option&gt;
+        &lt;/select&gt;
+      &lt;/h2&gt;
+      &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;ID&lt;/th&gt;&lt;th&gt;Name&lt;/th&gt;&lt;th&gt;Category&lt;/th&gt;&lt;th&gt;Price&lt;/th&gt;&lt;th&gt;Stock&lt;/th&gt;&lt;th&gt;Inventory&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+        &lt;tbody id=&quot;products-body&quot;&gt;&lt;/tbody&gt;&lt;/table&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;!-- ORDERS --&gt;
+  &lt;section id=&quot;orders&quot; class=&quot;tab&quot;&gt;
+    &lt;div class=&quot;panel wide&quot;&gt;
+      &lt;h2&gt;Orders &lt;button class=&quot;small secondary&quot; id=&quot;orders-refresh&quot;&gt;Refresh&lt;/button&gt;&lt;/h2&gt;
+      &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;ID&lt;/th&gt;&lt;th&gt;Customer&lt;/th&gt;&lt;th&gt;Handled by&lt;/th&gt;&lt;th&gt;Date&lt;/th&gt;&lt;th&gt;Status&lt;/th&gt;&lt;th&gt;Total&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+        &lt;tbody id=&quot;orders-body&quot;&gt;&lt;/tbody&gt;&lt;/table&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;panel&quot; id=&quot;order-details&quot;&gt;
+      &lt;h2&gt;Order details&lt;/h2&gt;
+      &lt;p class=&quot;muted&quot;&gt;Click &quot;Details&quot; on an order.&lt;/p&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;!-- PLACE ORDER --&gt;
+  &lt;section id=&quot;place-order&quot; class=&quot;tab&quot;&gt;
+    &lt;div class=&quot;panel wide&quot;&gt;
+      &lt;h2&gt;Place a new order&lt;/h2&gt;
+      &lt;form id=&quot;order-form&quot;&gt;
+        &lt;div class=&quot;row&quot;&gt;
+          &lt;label&gt;Customer &lt;select name=&quot;customerId&quot; id=&quot;order-customer&quot; required&gt;&lt;/select&gt;&lt;/label&gt;
+          &lt;label&gt;Handled by (optional) &lt;select name=&quot;employeeId&quot; id=&quot;order-employee&quot;&gt;&lt;/select&gt;&lt;/label&gt;
+        &lt;/div&gt;
+        &lt;table&gt;
+          &lt;thead&gt;&lt;tr&gt;&lt;th&gt;Product&lt;/th&gt;&lt;th&gt;Unit price&lt;/th&gt;&lt;th&gt;Quantity&lt;/th&gt;&lt;th&gt;Line total&lt;/th&gt;&lt;th&gt;&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+          &lt;tbody id=&quot;order-lines&quot;&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+        &lt;div class=&quot;actions&quot;&gt;
+          &lt;button type=&quot;button&quot; class=&quot;secondary&quot; id=&quot;add-line&quot;&gt;+ Add product&lt;/button&gt;
+          &lt;span class=&quot;total&quot;&gt;Total: &lt;b id=&quot;order-total&quot;&gt;0.00&lt;/b&gt; KZT&lt;/span&gt;
+          &lt;button type=&quot;submit&quot;&gt;Place order&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/form&gt;
+    &lt;/div&gt;
+  &lt;/section&gt;
+
+  &lt;!-- RESPONSE LOG --&gt;
+  &lt;section class=&quot;panel log&quot;&gt;
+    &lt;h2&gt;Last API call&lt;/h2&gt;
+    &lt;div id=&quot;log-request&quot; class=&quot;muted&quot;&gt;No request yet.&lt;/div&gt;
+    &lt;pre id=&quot;log-response&quot;&gt;&lt;/pre&gt;
+  &lt;/section&gt;
+&lt;/main&gt;
+
+&lt;script src=&quot;app.js&quot;&gt;&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</pre>
+<h3>A.16 public/app.js</h3><pre class="code">// Simple frontend for testing the REST API. Every call goes through api(),
+// which also shows the request and the JSON response in the &quot;Last API call&quot; panel.
+
+const $ = (selector) =&gt; document.querySelector(selector);
+const money = (n) =&gt; Number(n).toLocaleString(&#x27;en-US&#x27;, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const escapeHtml = (value) =&gt; String(value ?? &#x27;&#x27;).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, (ch) =&gt;
+  ({ &#x27;&amp;&#x27;: &#x27;&amp;amp;&#x27;, &#x27;&lt;&#x27;: &#x27;&amp;lt;&#x27;, &#x27;&gt;&#x27;: &#x27;&amp;gt;&#x27;, &#x27;&quot;&#x27;: &#x27;&amp;quot;&#x27;, &quot;&#x27;&quot;: &#x27;&amp;#39;&#x27; }[ch]));
+
+async function api(method, url, body) {
+  const options = { method, headers: {} };
+  if (body !== undefined) {
+    options.headers[&#x27;Content-Type&#x27;] = &#x27;application/json&#x27;;
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+
+  const cls = response.ok ? &#x27;status-ok&#x27; : &#x27;status-err&#x27;;
+  $(&#x27;#log-request&#x27;).innerHTML = `${method} ${escapeHtml(url)} &amp;rarr; &lt;span class=&quot;${cls}&quot;&gt;${response.status} ${escapeHtml(response.statusText)}&lt;/span&gt;`
+    + (body !== undefined ? `&lt;br&gt;&lt;span class=&quot;muted&quot;&gt;Request body: ${escapeHtml(JSON.stringify(body))}&lt;/span&gt;` : &#x27;&#x27;);
+  $(&#x27;#log-response&#x27;).textContent = data === null ? &#x27;(no content)&#x27; : JSON.stringify(data, null, 2);
+
+  if (!response.ok) {
+    throw new Error(data?.error || `HTTP ${response.status}`);
+  }
+  return data;
+}
+
+// Runs an action and shows an alert if the API returned an error.
+async function run(action) {
+  try {
+    await action();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+function formData(form) {
+  const data = Object.fromEntries(new FormData(form).entries());
+  for (const key of Object.keys(data)) {
+    if (data[key] === &#x27;&#x27;) delete data[key];
+  }
+  return data;
+}
+
+// ---------------- Tabs ----------------
+document.querySelectorAll(&#x27;#tabs button&#x27;).forEach((button) =&gt; {
+  button.addEventListener(&#x27;click&#x27;, () =&gt; {
+    document.querySelectorAll(&#x27;#tabs button, .tab&#x27;).forEach((el) =&gt; el.classList.remove(&#x27;active&#x27;));
+    button.classList.add(&#x27;active&#x27;);
+    $(&#x27;#&#x27; + button.dataset.tab).classList.add(&#x27;active&#x27;);
+    loaders[button.dataset.tab]();
+  });
+});
+
+// ---------------- Generic CRUD wiring ----------------
+// Customers, employees and products work the same way: a form (add / edit) and a table (list / delete).
+function setupCrud({ name, url, form, title, toPayload, fillForm }) {
+  const formEl = $(form);
+
+  formEl.addEventListener(&#x27;submit&#x27;, (event) =&gt; {
+    event.preventDefault();
+    run(async () =&gt; {
+      const data = formData(formEl);
+      const id = data.id;
+      const payload = toPayload(data);
+      if (id) {
+        await api(&#x27;PUT&#x27;, `${url}/${id}`, payload);
+      } else {
+        await api(&#x27;POST&#x27;, url, payload);
+      }
+      resetForm();
+      await loaders[name + &#x27;s&#x27;]();
+    });
+  });
+
+  function resetForm() {
+    formEl.reset();
+    formEl.elements.id.value = &#x27;&#x27;;
+    $(title).textContent = `Add ${name}`;
+  }
+  document.querySelector(`[data-reset=&quot;${name}&quot;]`).addEventListener(&#x27;click&#x27;, resetForm);
+
+  return {
+    edit(record) {
+      fillForm(formEl, record);
+      formEl.elements.id.value = record.id;
+      $(title).textContent = `Edit ${name} #${record.id}`;
+    },
+    remove(id) {
+      if (!confirm(`Delete ${name} #${id}?`)) return;
+      run(async () =&gt; {
+        await api(&#x27;DELETE&#x27;, `${url}/${id}`);
+        await loaders[name + &#x27;s&#x27;]();
+      });
+    },
+  };
+}
+
+// ---------------- Customers ----------------
+const customers = setupCrud({
+  name: &#x27;customer&#x27;, url: &#x27;/api/customers&#x27;, form: &#x27;#customer-form&#x27;, title: &#x27;#customer-form-title&#x27;,
+  toPayload: (d) =&gt; ({ name: d.name, email: d.email, phone: d.phone, address: d.address }),
+  fillForm: (f, c) =&gt; { f.name.value = c.name; f.email.value = c.email; f.phone.value = c.phone || &#x27;&#x27;; f.address.value = c.address || &#x27;&#x27;; },
+});
+
+async function loadCustomers() {
+  const list = await api(&#x27;GET&#x27;, &#x27;/api/customers&#x27;);
+  window.customerList = list;
+  $(&#x27;#customers-body&#x27;).innerHTML = list.map((c) =&gt; `
+    &lt;tr&gt;&lt;td&gt;${c.id}&lt;/td&gt;&lt;td&gt;${escapeHtml(c.name)}&lt;/td&gt;&lt;td&gt;${escapeHtml(c.email)}&lt;/td&gt;
+      &lt;td&gt;${escapeHtml(c.phone)}&lt;/td&gt;&lt;td&gt;${escapeHtml(c.address)}&lt;/td&gt;
+      &lt;td&gt;&lt;button class=&quot;small secondary&quot; onclick=&quot;customers.edit(customerList.find(x =&gt; x.id === ${c.id}))&quot;&gt;Edit&lt;/button&gt;
+          &lt;button class=&quot;small secondary&quot; onclick=&quot;showCustomerOrders(${c.id})&quot;&gt;Orders&lt;/button&gt;
+          &lt;button class=&quot;small danger&quot; onclick=&quot;customers.remove(${c.id})&quot;&gt;Delete&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;);
+}
+
+function showCustomerOrders(id) {
+  run(() =&gt; api(&#x27;GET&#x27;, `/api/customers/${id}/orders`));
+}
+
+// ---------------- Employees ----------------
+const employees = setupCrud({
+  name: &#x27;employee&#x27;, url: &#x27;/api/employees&#x27;, form: &#x27;#employee-form&#x27;, title: &#x27;#employee-form-title&#x27;,
+  toPayload: (d) =&gt; ({ name: d.name, email: d.email, role: d.role, salary: Number(d.salary) }),
+  fillForm: (f, e) =&gt; { f.name.value = e.name; f.email.value = e.email; f.role.value = e.role; f.salary.value = e.salary; },
+});
+
+async function loadEmployees() {
+  const roles = await api(&#x27;GET&#x27;, &#x27;/api/employees/roles&#x27;);
+  const roleOptions = (selected) =&gt; roles.map((r) =&gt; `&lt;option ${r === selected ? &#x27;selected&#x27; : &#x27;&#x27;}&gt;${r}&lt;/option&gt;`).join(&#x27;&#x27;);
+  document.querySelectorAll(&#x27;.role-select&#x27;).forEach((s) =&gt; { if (!s.options.length) s.innerHTML = roleOptions(); });
+
+  const list = await api(&#x27;GET&#x27;, &#x27;/api/employees&#x27;);
+  window.employeeList = list;
+  $(&#x27;#employees-body&#x27;).innerHTML = list.map((e) =&gt; `
+    &lt;tr&gt;&lt;td&gt;${e.id}&lt;/td&gt;&lt;td&gt;${escapeHtml(e.name)}&lt;/td&gt;&lt;td&gt;${escapeHtml(e.email)}&lt;/td&gt;
+      &lt;td&gt;&lt;select onchange=&quot;changeRole(${e.id}, this.value)&quot;&gt;${roleOptions(e.role)}&lt;/select&gt;&lt;/td&gt;
+      &lt;td class=&quot;num&quot;&gt;${money(e.salary)}&lt;/td&gt;&lt;td&gt;${String(e.hired_at).slice(0, 10)}&lt;/td&gt;
+      &lt;td&gt;&lt;button class=&quot;small secondary&quot; onclick=&quot;employees.edit(employeeList.find(x =&gt; x.id === ${e.id}))&quot;&gt;Edit&lt;/button&gt;
+          &lt;button class=&quot;small danger&quot; onclick=&quot;employees.remove(${e.id})&quot;&gt;Delete&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;);
+}
+
+function changeRole(id, role) {
+  run(async () =&gt; {
+    await api(&#x27;PATCH&#x27;, `/api/employees/${id}/role`, { role });
+    await loadEmployees();
+  });
+}
+
+// ---------------- Products ----------------
+const products = setupCrud({
+  name: &#x27;product&#x27;, url: &#x27;/api/products&#x27;, form: &#x27;#product-form&#x27;, title: &#x27;#product-form-title&#x27;,
+  toPayload: (d) =&gt; ({ name: d.name, category: d.category, price: Number(d.price), stockQuantity: Number(d.stockQuantity), description: d.description }),
+  fillForm: (f, p) =&gt; { f.name.value = p.name; f.category.value = p.category; f.price.value = p.price; f.stockQuantity.value = p.stock_quantity; f.description.value = p.description || &#x27;&#x27;; },
+});
+
+async function loadProducts() {
+  const category = $(&#x27;#product-filter&#x27;).value;
+  const list = await api(&#x27;GET&#x27;, &#x27;/api/products&#x27; + (category ? `?category=${category}` : &#x27;&#x27;));
+  window.productList = list;
+  $(&#x27;#products-body&#x27;).innerHTML = list.map((p) =&gt; `
+    &lt;tr&gt;&lt;td&gt;${p.id}&lt;/td&gt;&lt;td&gt;${escapeHtml(p.name)}&lt;/td&gt;&lt;td&gt;${p.category}&lt;/td&gt;
+      &lt;td class=&quot;num&quot;&gt;${money(p.price)}&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;${p.stock_quantity}&lt;/td&gt;
+      &lt;td&gt;&lt;input type=&quot;number&quot; step=&quot;1&quot; value=&quot;1&quot; id=&quot;stock-change-${p.id}&quot;&gt;
+          &lt;button class=&quot;small secondary&quot; onclick=&quot;changeStock(${p.id}, 1)&quot;&gt;Add&lt;/button&gt;
+          &lt;button class=&quot;small secondary&quot; onclick=&quot;changeStock(${p.id}, -1)&quot;&gt;Remove&lt;/button&gt;&lt;/td&gt;
+      &lt;td&gt;&lt;button class=&quot;small secondary&quot; onclick=&quot;products.edit(productList.find(x =&gt; x.id === ${p.id}))&quot;&gt;Edit&lt;/button&gt;
+          &lt;button class=&quot;small danger&quot; onclick=&quot;products.remove(${p.id})&quot;&gt;Delete&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;);
+}
+$(&#x27;#product-filter&#x27;).addEventListener(&#x27;change&#x27;, () =&gt; run(loadProducts));
+
+function changeStock(id, sign) {
+  const amount = Number($(`#stock-change-${id}`).value);
+  run(async () =&gt; {
+    await api(&#x27;PATCH&#x27;, `/api/products/${id}/stock`, { change: sign * amount });
+    await loadProducts();
+  });
+}
+
+// ---------------- Orders ----------------
+async function loadOrders() {
+  const list = await api(&#x27;GET&#x27;, &#x27;/api/orders&#x27;);
+  $(&#x27;#orders-body&#x27;).innerHTML = list.map((o) =&gt; `
+    &lt;tr&gt;&lt;td&gt;${o.id}&lt;/td&gt;&lt;td&gt;${escapeHtml(o.customer_name)}&lt;/td&gt;&lt;td&gt;${escapeHtml(o.employee_name) || &#x27;&lt;span class=&quot;muted&quot;&gt;-&lt;/span&gt;&#x27;}&lt;/td&gt;
+      &lt;td&gt;${new Date(o.order_date).toLocaleString()}&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;badge ${o.status}&quot;&gt;${o.status}&lt;/span&gt;&lt;/td&gt;
+      &lt;td class=&quot;num&quot;&gt;${money(o.total_amount)}&lt;/td&gt;
+      &lt;td&gt;&lt;button class=&quot;small secondary&quot; onclick=&quot;showOrder(${o.id})&quot;&gt;Details&lt;/button&gt;&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;);
+}
+
+function showOrder(id) {
+  run(async () =&gt; {
+    const o = await api(&#x27;GET&#x27;, `/api/orders/${id}`);
+    const closed = o.status === &#x27;cancelled&#x27;;
+    $(&#x27;#order-details&#x27;).innerHTML = `
+      &lt;h2&gt;Order #${o.id} &lt;span class=&quot;badge ${o.status}&quot;&gt;${o.status}&lt;/span&gt;&lt;/h2&gt;
+      &lt;p&gt;&lt;b&gt;Customer:&lt;/b&gt; ${escapeHtml(o.customer_name)} (${escapeHtml(o.customer_email)})&lt;br&gt;
+         &lt;b&gt;Handled by:&lt;/b&gt; ${escapeHtml(o.employee_name) || &#x27;-&#x27;}&lt;br&gt;
+         &lt;b&gt;Date:&lt;/b&gt; ${new Date(o.order_date).toLocaleString()}&lt;/p&gt;
+      &lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Product&lt;/th&gt;&lt;th&gt;Qty&lt;/th&gt;&lt;th&gt;Unit&lt;/th&gt;&lt;th&gt;Line total&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;
+        ${o.items.map((i) =&gt; `&lt;tr&gt;&lt;td&gt;${escapeHtml(i.product_name)}&lt;/td&gt;&lt;td&gt;${i.quantity}&lt;/td&gt;
+          &lt;td class=&quot;num&quot;&gt;${money(i.unit_price)}&lt;/td&gt;&lt;td class=&quot;num&quot;&gt;${money(i.line_total)}&lt;/td&gt;&lt;/tr&gt;`).join(&#x27;&#x27;)}
+      &lt;/tbody&gt;&lt;/table&gt;
+      &lt;p class=&quot;total&quot;&gt;&lt;b&gt;Total: ${money(o.total_amount)} KZT&lt;/b&gt;&lt;/p&gt;
+      &lt;div class=&quot;actions&quot;&gt;
+        &lt;button class=&quot;small secondary&quot; onclick=&quot;run(() =&gt; api(&#x27;GET&#x27;, &#x27;/api/orders/${o.id}/total&#x27;))&quot;&gt;Recalculate total&lt;/button&gt;
+        ${closed ? &#x27;&#x27; : `
+        &lt;select class=&quot;small&quot; id=&quot;status-select&quot;&gt;
+          ${[&#x27;pending&#x27;, &#x27;shipped&#x27;, &#x27;delivered&#x27;].map((s) =&gt; `&lt;option ${s === o.status ? &#x27;selected&#x27; : &#x27;&#x27;}&gt;${s}&lt;/option&gt;`).join(&#x27;&#x27;)}
+        &lt;/select&gt;
+        &lt;button class=&quot;small&quot; onclick=&quot;changeStatus(${o.id})&quot;&gt;Set status&lt;/button&gt;
+        ${o.status === &#x27;delivered&#x27; ? &#x27;&#x27; : `&lt;button class=&quot;small danger&quot; onclick=&quot;cancelOrder(${o.id})&quot;&gt;Cancel order&lt;/button&gt;`}`}
+      &lt;/div&gt;`;
+  });
+}
+
+function changeStatus(id) {
+  run(async () =&gt; {
+    await api(&#x27;PATCH&#x27;, `/api/orders/${id}/status`, { status: $(&#x27;#status-select&#x27;).value });
+    await loadOrders();
+    showOrder(id);
+  });
+}
+
+function cancelOrder(id) {
+  if (!confirm(`Cancel order #${id}? Items will be returned to stock.`)) return;
+  run(async () =&gt; {
+    await api(&#x27;POST&#x27;, `/api/orders/${id}/cancel`);
+    await loadOrders();
+    showOrder(id);
+  });
+}
+
+// ---------------- Place order ----------------
+let orderProducts = [];
+
+async function loadPlaceOrder() {
+  const [customerList, employeeList, productList] = await Promise.all([
+    api(&#x27;GET&#x27;, &#x27;/api/customers&#x27;), api(&#x27;GET&#x27;, &#x27;/api/employees&#x27;), api(&#x27;GET&#x27;, &#x27;/api/products&#x27;),
+  ]);
+  orderProducts = productList;
+  $(&#x27;#order-customer&#x27;).innerHTML = customerList.map((c) =&gt; `&lt;option value=&quot;${c.id}&quot;&gt;${c.id} - ${escapeHtml(c.name)}&lt;/option&gt;`).join(&#x27;&#x27;);
+  $(&#x27;#order-employee&#x27;).innerHTML = &#x27;&lt;option value=&quot;&quot;&gt;(none)&lt;/option&gt;&#x27;
+    + employeeList.map((e) =&gt; `&lt;option value=&quot;${e.id}&quot;&gt;${e.id} - ${escapeHtml(e.name)} (${e.role})&lt;/option&gt;`).join(&#x27;&#x27;);
+  $(&#x27;#order-lines&#x27;).innerHTML = &#x27;&#x27;;
+  addOrderLine();
+}
+
+function addOrderLine() {
+  const row = document.createElement(&#x27;tr&#x27;);
+  row.innerHTML = `
+    &lt;td&gt;&lt;select class=&quot;line-product&quot;&gt;${orderProducts.map((p) =&gt;
+      `&lt;option value=&quot;${p.id}&quot;&gt;${escapeHtml(p.name)} (stock ${p.stock_quantity})&lt;/option&gt;`).join(&#x27;&#x27;)}&lt;/select&gt;&lt;/td&gt;
+    &lt;td class=&quot;num line-price&quot;&gt;&lt;/td&gt;
+    &lt;td&gt;&lt;input type=&quot;number&quot; class=&quot;line-qty&quot; min=&quot;1&quot; step=&quot;1&quot; value=&quot;1&quot;&gt;&lt;/td&gt;
+    &lt;td class=&quot;num line-total&quot;&gt;&lt;/td&gt;
+    &lt;td&gt;&lt;button type=&quot;button&quot; class=&quot;small secondary&quot;&gt;&amp;times;&lt;/button&gt;&lt;/td&gt;`;
+  row.querySelector(&#x27;button&#x27;).addEventListener(&#x27;click&#x27;, () =&gt; { row.remove(); updateOrderTotal(); });
+  row.querySelectorAll(&#x27;select, input&#x27;).forEach((el) =&gt; el.addEventListener(&#x27;input&#x27;, updateOrderTotal));
+  $(&#x27;#order-lines&#x27;).appendChild(row);
+  updateOrderTotal();
+}
+
+// The total shown here is only a preview; the server calculates the real total from database prices.
+function updateOrderTotal() {
+  let total = 0;
+  document.querySelectorAll(&#x27;#order-lines tr&#x27;).forEach((row) =&gt; {
+    const product = orderProducts.find((p) =&gt; p.id === Number(row.querySelector(&#x27;.line-product&#x27;).value));
+    const qty = Number(row.querySelector(&#x27;.line-qty&#x27;).value) || 0;
+    const line = product ? product.price * qty : 0;
+    row.querySelector(&#x27;.line-price&#x27;).textContent = product ? money(product.price) : &#x27;&#x27;;
+    row.querySelector(&#x27;.line-total&#x27;).textContent = money(line);
+    total += line;
+  });
+  $(&#x27;#order-total&#x27;).textContent = money(total);
+}
+
+$(&#x27;#add-line&#x27;).addEventListener(&#x27;click&#x27;, addOrderLine);
+
+$(&#x27;#order-form&#x27;).addEventListener(&#x27;submit&#x27;, (event) =&gt; {
+  event.preventDefault();
+  run(async () =&gt; {
+    const items = [...document.querySelectorAll(&#x27;#order-lines tr&#x27;)].map((row) =&gt; ({
+      productId: Number(row.querySelector(&#x27;.line-product&#x27;).value),
+      quantity: Number(row.querySelector(&#x27;.line-qty&#x27;).value),
+    }));
+    const employeeId = $(&#x27;#order-employee&#x27;).value;
+    const order = await api(&#x27;POST&#x27;, &#x27;/api/orders&#x27;, {
+      customerId: Number($(&#x27;#order-customer&#x27;).value),
+      employeeId: employeeId ? Number(employeeId) : undefined,
+      items,
+    });
+    alert(`Order #${order.id} placed. Total: ${money(order.total_amount)} KZT`);
+    await loadPlaceOrder();
+  });
+});
+
+// ---------------- Start ----------------
+const loaders = {
+  customers: () =&gt; run(loadCustomers),
+  employees: () =&gt; run(loadEmployees),
+  products: () =&gt; run(loadProducts),
+  orders: () =&gt; run(loadOrders),
+  &#x27;place-order&#x27;: () =&gt; run(loadPlaceOrder),
+};
+$(&#x27;#customers-refresh&#x27;).addEventListener(&#x27;click&#x27;, loaders.customers);
+$(&#x27;#employees-refresh&#x27;).addEventListener(&#x27;click&#x27;, loaders.employees);
+$(&#x27;#orders-refresh&#x27;).addEventListener(&#x27;click&#x27;, loaders.orders);
+
+run(loadEmployees); // fills the role dropdown in the employee form
+// Open the tab named in the URL, e.g. http://localhost:3000/#orders
+const startTab = document.querySelector(`#tabs button[data-tab=&quot;${location.hash.slice(1)}&quot;]`);
+if (startTab) {
+  startTab.click();
+} else {
+  loaders.customers();
+}
+</pre>
+<h3>A.17 public/style.css</h3><pre class="code">* { box-sizing: border-box; }
+body { margin: 0; font-family: &quot;Segoe UI&quot;, Arial, sans-serif; font-size: 14px; color: #1f2937; background: #f3f4f6; }
+header { background: #1e3a8a; color: #fff; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+header h1 { font-size: 18px; margin: 0; }
+nav button { background: transparent; color: #dbeafe; border: 1px solid transparent; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+nav button.active, nav button:hover { background: #fff; color: #1e3a8a; }
+main { padding: 16px 20px; display: grid; gap: 16px; }
+.tab { display: none; gap: 16px; grid-template-columns: minmax(260px, 320px) 1fr; align-items: start; }
+.tab.active { display: grid; }
+#orders.tab.active { grid-template-columns: 1fr minmax(300px, 420px); }
+#place-order.tab.active { grid-template-columns: 1fr; }
+.panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.panel h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+.wide { overflow-x: auto; }
+form label { display: block; margin-bottom: 10px; font-weight: 600; font-size: 12px; color: #4b5563; }
+form input, form select { display: block; width: 100%; margin-top: 4px; padding: 7px 8px; border: 1px solid #d1d5db; border-radius: 5px; font-size: 14px; }
+.row { display: flex; gap: 16px; flex-wrap: wrap; }
+.row label { flex: 1; min-width: 200px; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+button { background: #1e3a8a; color: #fff; border: none; padding: 7px 14px; border-radius: 5px; cursor: pointer; font-size: 13px; }
+button:hover { background: #1e40af; }
+button.secondary { background: #e5e7eb; color: #1f2937; }
+button.danger { background: #b91c1c; }
+button.small, select.small { padding: 3px 8px; font-size: 12px; width: auto; display: inline-block; margin: 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+th { background: #f9fafb; font-size: 12px; color: #4b5563; }
+td.num { text-align: right; }
+td .small + .small { margin-left: 4px; }
+td input { width: 80px; padding: 4px; }
+td select { padding: 4px; }
+.total { margin-left: auto; font-size: 15px; }
+.muted { color: #6b7280; }
+.badge { padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e5e7eb; }
+.badge.pending { background: #fef3c7; } .badge.shipped { background: #dbeafe; }
+.badge.delivered { background: #dcfce7; } .badge.cancelled { background: #fee2e2; }
+.log pre { background: #111827; color: #e5e7eb; padding: 10px; border-radius: 6px; max-height: 260px; overflow: auto; margin: 8px 0 0; font-size: 12px; }
+.status-ok { color: #15803d; font-weight: bold; } .status-err { color: #b91c1c; font-weight: bold; }
+@media (max-width: 800px) { .tab.active, #orders.tab.active { grid-template-columns: 1fr; } }
+</pre>
+<h3>A.18 tests/api-test.sh</h3><pre class="code">#!/usr/bin/env bash
+# REST API test with curl. Run on a freshly initialised database:
+#   npm run db:init &amp;&amp; npm start      (in one terminal)
+#   npm run test:api                  (in another terminal, Git Bash on Windows)
+# Each test sends one request, prints it with the response, and checks the HTTP status code.
+
+BASE=&quot;${BASE_URL:-http://localhost:3000}&quot;
+PASS=0
+FAIL=0
+
+# Usage: check &quot;&lt;description&gt;&quot; &lt;expected status&gt; &lt;METHOD&gt; &lt;path&gt; [json body]
+check() {
+  local description=&quot;$1&quot; expected=&quot;$2&quot; method=&quot;$3&quot; path=&quot;$4&quot; body=&quot;$5&quot;
+  local args=(-s -o /tmp/api-test-body.txt -w &quot;%{http_code}&quot; -X &quot;$method&quot; &quot;$BASE$path&quot;)
+  if [ -n &quot;$body&quot; ]; then
+    args+=(-H &quot;Content-Type: application/json&quot; -d &quot;$body&quot;)
+  fi
+  local status
+  status=$(curl &quot;${args[@]}&quot;)
+  local response
+  response=$(head -c 400 /tmp/api-test-body.txt)
+
+  if [ &quot;$status&quot; = &quot;$expected&quot; ]; then
+    PASS=$((PASS + 1)); result=&quot;PASS&quot;
+  else
+    FAIL=$((FAIL + 1)); result=&quot;FAIL (expected $expected)&quot;
+  fi
+  echo &quot;[$result] $description&quot;
+  echo &quot;  &gt; $method $path ${body:+ $body}&quot;
+  echo &quot;  &lt; $status ${response}&quot;
+  echo
+}
+
+echo &quot;== Customers ==&quot;
+check &quot;List customers&quot;                       200 GET    /api/customers
+check &quot;Get customer 1&quot;                       200 GET    /api/customers/1
+check &quot;Create customer&quot;                      201 POST   /api/customers &#x27;{&quot;name&quot;:&quot;Test User&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;,&quot;phone&quot;:&quot;+7 700 000 0000&quot;,&quot;address&quot;:&quot;Almaty&quot;}&#x27;
+check &quot;Reject duplicate email&quot;               409 POST   /api/customers &#x27;{&quot;name&quot;:&quot;Copy&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;}&#x27;
+check &quot;Reject missing name&quot;                  400 POST   /api/customers &#x27;{&quot;email&quot;:&quot;noname@mail.kz&quot;}&#x27;
+check &quot;Reject invalid email&quot;                 400 POST   /api/customers &#x27;{&quot;name&quot;:&quot;Bad&quot;,&quot;email&quot;:&quot;not-an-email&quot;}&#x27;
+check &quot;Update customer 4&quot;                    200 PUT    /api/customers/4 &#x27;{&quot;name&quot;:&quot;Test User Updated&quot;,&quot;email&quot;:&quot;test@mail.kz&quot;,&quot;address&quot;:&quot;Astana&quot;}&#x27;
+check &quot;Unknown customer&quot;                     404 GET    /api/customers/999
+check &quot;Invalid id&quot;                           400 GET    /api/customers/abc
+check &quot;Orders of customer 1&quot;                 200 GET    /api/customers/1/orders
+check &quot;Delete customer 4&quot;                    204 DELETE /api/customers/4
+check &quot;Refuse deleting customer with orders&quot; 409 DELETE /api/customers/1
+
+echo &quot;== Employees ==&quot;
+check &quot;List employees&quot;                       200 GET    /api/employees
+check &quot;Filter employees by role&quot;             200 GET    &quot;/api/employees?role=sales&quot;
+check &quot;Create employee&quot;                      201 POST   /api/employees &#x27;{&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;support&quot;,&quot;salary&quot;:320000}&#x27;
+check &quot;Reject unknown role&quot;                  400 POST   /api/employees &#x27;{&quot;name&quot;:&quot;X&quot;,&quot;email&quot;:&quot;x@shop.kz&quot;,&quot;role&quot;:&quot;boss&quot;,&quot;salary&quot;:1}&#x27;
+check &quot;Change role of employee 4&quot;            200 PATCH  /api/employees/4/role &#x27;{&quot;role&quot;:&quot;sales&quot;}&#x27;
+check &quot;Update employee 4&quot;                    200 PUT    /api/employees/4 &#x27;{&quot;name&quot;:&quot;Aliya Kim&quot;,&quot;email&quot;:&quot;aliya@shop.kz&quot;,&quot;role&quot;:&quot;manager&quot;,&quot;salary&quot;:400000}&#x27;
+check &quot;Delete employee 4&quot;                    204 DELETE /api/employees/4
+
+echo &quot;== Products ==&quot;
+check &quot;List products&quot;                        200 GET    /api/products
+check &quot;Filter products by category&quot;          200 GET    &quot;/api/products?category=book&quot;
+check &quot;Create product&quot;                       201 POST   /api/products &#x27;{&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:22000,&quot;stockQuantity&quot;:8,&quot;description&quot;:&quot;Size 32&quot;}&#x27;
+check &quot;Reject negative price&quot;                400 POST   /api/products &#x27;{&quot;name&quot;:&quot;Bad&quot;,&quot;category&quot;:&quot;book&quot;,&quot;price&quot;:-5,&quot;stockQuantity&quot;:1}&#x27;
+check &quot;Update product 7&quot;                     200 PUT    /api/products/7 &#x27;{&quot;name&quot;:&quot;Jeans&quot;,&quot;category&quot;:&quot;clothing&quot;,&quot;price&quot;:21000,&quot;stockQuantity&quot;:8}&#x27;
+check &quot;Add 5 to stock of product 7&quot;          200 PATCH  /api/products/7/stock &#x27;{&quot;change&quot;:5}&#x27;
+check &quot;Refuse stock below zero&quot;              409 PATCH  /api/products/7/stock &#x27;{&quot;change&quot;:-100}&#x27;
+check &quot;Delete product 7&quot;                     204 DELETE /api/products/7
+check &quot;Refuse deleting product in an order&quot;  409 DELETE /api/products/1
+
+echo &quot;== Orders ==&quot;
+check &quot;Place order (2 x Hoodie, 1 x Head First Java)&quot; 201 POST /api/orders &#x27;{&quot;customerId&quot;:2,&quot;employeeId&quot;:2,&quot;items&quot;:[{&quot;productId&quot;:5,&quot;quantity&quot;:2},{&quot;productId&quot;:2,&quot;quantity&quot;:1}]}&#x27;
+check &quot;Stock of Hoodie decreased to 13&quot;      200 GET    /api/products/5
+check &quot;Order details&quot;                        200 GET    /api/orders/2
+check &quot;Recalculate order total&quot;              200 GET    /api/orders/2/total
+check &quot;List orders&quot;                          200 GET    /api/orders
+check &quot;Refuse order above stock&quot;             409 POST   /api/orders &#x27;{&quot;customerId&quot;:1,&quot;items&quot;:[{&quot;productId&quot;:4,&quot;quantity&quot;:50}]}&#x27;
+check &quot;Refuse order for unknown customer&quot;    404 POST   /api/orders &#x27;{&quot;customerId&quot;:999,&quot;items&quot;:[{&quot;productId&quot;:1,&quot;quantity&quot;:1}]}&#x27;
+check &quot;Refuse order without items&quot;           400 POST   /api/orders &#x27;{&quot;customerId&quot;:1,&quot;items&quot;:[]}&#x27;
+check &quot;Set status to shipped&quot;                200 PATCH  /api/orders/2/status &#x27;{&quot;status&quot;:&quot;shipped&quot;}&#x27;
+check &quot;Cancel order (stock returned)&quot;        200 POST   /api/orders/2/cancel
+check &quot;Stock of Hoodie back to 15&quot;           200 GET    /api/products/5
+check &quot;Refuse cancelling twice&quot;              409 POST   /api/orders/2/cancel
+check &quot;Unknown route&quot;                        404 GET    /api/unknown
+check &quot;Malformed JSON&quot;                       400 POST   /api/customers &#x27;{&quot;name&quot;:&#x27;
+
+echo &quot;Result: $PASS passed, $FAIL failed&quot;
+[ &quot;$FAIL&quot; -eq 0 ]
+</pre>
+<h3>A.19 tests/api.http</h3><pre class="code">### REST API requests for the IntelliJ HTTP Client / VS Code &quot;REST Client&quot; extension.
+### Click the green arrow next to a request to send it. Server must be running (npm start).
+
+@base = http://localhost:3000/api
+
+### ---------- Customers ----------
+GET {{base}}/customers
+
+###
+GET {{base}}/customers/1
+
+###
+POST {{base}}/customers
+Content-Type: application/json
+
+{ &quot;name&quot;: &quot;Test User&quot;, &quot;email&quot;: &quot;test@mail.kz&quot;, &quot;phone&quot;: &quot;+7 700 000 0000&quot;, &quot;address&quot;: &quot;Almaty&quot; }
+
+###
+PUT {{base}}/customers/4
+Content-Type: application/json
+
+{ &quot;name&quot;: &quot;Test User Updated&quot;, &quot;email&quot;: &quot;test@mail.kz&quot;, &quot;address&quot;: &quot;Astana&quot; }
+
+###
+GET {{base}}/customers/1/orders
+
+###
+DELETE {{base}}/customers/4
+
+### ---------- Employees ----------
+GET {{base}}/employees?role=sales
+
+###
+POST {{base}}/employees
+Content-Type: application/json
+
+{ &quot;name&quot;: &quot;Aliya Kim&quot;, &quot;email&quot;: &quot;aliya@shop.kz&quot;, &quot;role&quot;: &quot;support&quot;, &quot;salary&quot;: 320000 }
+
+###
+PATCH {{base}}/employees/4/role
+Content-Type: application/json
+
+{ &quot;role&quot;: &quot;sales&quot; }
+
+###
+DELETE {{base}}/employees/4
+
+### ---------- Products ----------
+GET {{base}}/products?category=book
+
+###
+POST {{base}}/products
+Content-Type: application/json
+
+{ &quot;name&quot;: &quot;Jeans&quot;, &quot;category&quot;: &quot;clothing&quot;, &quot;price&quot;: 22000, &quot;stockQuantity&quot;: 8, &quot;description&quot;: &quot;Size 32&quot; }
+
+###
+PATCH {{base}}/products/7/stock
+Content-Type: application/json
+
+{ &quot;change&quot;: 5 }
+
+###
+DELETE {{base}}/products/7
+
+### ---------- Orders ----------
+POST {{base}}/orders
+Content-Type: application/json
+
+{ &quot;customerId&quot;: 2, &quot;employeeId&quot;: 2, &quot;items&quot;: [ { &quot;productId&quot;: 5, &quot;quantity&quot;: 2 }, { &quot;productId&quot;: 2, &quot;quantity&quot;: 1 } ] }
+
+###
+GET {{base}}/orders
+
+###
+GET {{base}}/orders/2
+
+###
+GET {{base}}/orders/2/total
+
+###
+PATCH {{base}}/orders/2/status
+Content-Type: application/json
+
+{ &quot;status&quot;: &quot;shipped&quot; }
+
+###
+POST {{base}}/orders/2/cancel
+</pre>
+</section>
+</body></html>
