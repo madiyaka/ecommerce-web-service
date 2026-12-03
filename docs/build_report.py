@@ -8,7 +8,7 @@ import pathlib
 STUDENT_NAME = "Madiyar Seilkhan"
 COURSE_NAME = "ICT"
 SUBMISSION_DATE = "3 December 2026"
-GIT_URL = ""  # e.g. "https://github.com/madiyaka/ecommerce-web-service"
+GIT_URL = "https://github.com/madiyaka/ecommerce-web-service"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
